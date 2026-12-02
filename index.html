@@ -24,47 +24,27 @@
   <!-- TOAST DE NOTIFICAÇÃO -->
   <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-slate-800 border border-emerald-500/40 text-white px-4 py-3 rounded-xl shadow-2xl text-sm font-medium flex items-center gap-2"></div>
 
-  <!-- TELA 1: CONFIGURAÇÃO / LOGIN -->
+  <!-- TELA 1: LOGIN EXECUTIVO -->
   <div id="auth-screen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950/30">
     <div class="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-2xl p-8 shadow-2xl">
-      <div class="flex items-center gap-3 mb-6">
-        <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-extrabold text-xl">V</div>
+      <div class="flex items-center gap-3 mb-7">
+        <div class="w-11 h-11 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-extrabold text-xl">V</div>
         <div>
           <h1 class="text-xl font-bold text-white tracking-tight">Vitally Flow</h1>
           <p class="text-xs text-slate-400">Cockpit Comercial & Pós-Venda • Grupo Vitally</p>
         </div>
       </div>
 
-      <!-- Bloco de Conexão Supabase (Salvo localmente no navegador) -->
-      <div id="config-box" class="mb-5 p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-semibold text-amber-400 uppercase tracking-wider">Conexão Supabase</span>
-          <button type="button" onclick="toggleConfigBox()" class="text-xs text-slate-400 hover:text-white underline">Ocultar/Mostrar</button>
-        </div>
-        <div id="config-fields" class="space-y-2.5">
-          <div>
-            <label class="block text-xs text-slate-400 mb-1">Project URL</label>
-            <input id="sb-url" type="text" placeholder="https://seu-projeto.supabase.co" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:border-emerald-500 outline-none" />
-          </div>
-          <div>
-            <label class="block text-xs text-slate-400 mb-1">Anon Public Key</label>
-            <input id="sb-key" type="password" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:border-emerald-500 outline-none" />
-          </div>
-          <button type="button" onclick="saveSupabaseConfig()" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-emerald-400 transition">Salvar Conexão</button>
-        </div>
-      </div>
-
-      <!-- Formulário de Login -->
       <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
         <div>
-          <label class="block text-xs font-medium text-slate-300 mb-1">E-mail de Acesso</label>
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">E-mail de Acesso</label>
           <input id="login-email" type="email" required placeholder="seu@email.com" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:border-emerald-500 outline-none" />
         </div>
         <div>
-          <label class="block text-xs font-medium text-slate-300 mb-1">Senha</label>
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">Senha</label>
           <input id="login-password" type="password" required placeholder="••••••••" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:border-emerald-500 outline-none" />
         </div>
-        <button type="submit" id="login-btn" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition shadow-lg shadow-emerald-500/20">
+        <button type="submit" id="login-btn" class="w-full py-3 mt-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition shadow-lg shadow-emerald-500/20">
           Entrar no Vitally Flow
         </button>
       </form>
@@ -76,7 +56,6 @@
     <!-- TOPBAR -->
     <header class="bg-slate-900/95 border-b border-slate-800 px-4 py-3 sticky top-0 z-30">
       <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
-        <!-- Marca e Navegação -->
         <div class="flex items-center gap-4">
           <div class="flex items-center gap-2.5">
             <div class="w-8 h-8 rounded-lg bg-emerald-500 text-slate-950 flex items-center justify-center font-black text-base">V</div>
@@ -89,7 +68,6 @@
           </nav>
         </div>
 
-        <!-- Controles Rápidos -->
         <div class="flex items-center gap-2.5 flex-wrap">
           <button onclick="openNewLeadModal()" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition">
             <span>+ Novo Lead</span>
@@ -106,7 +84,6 @@
 
     <!-- ABA 1: KANBAN MULTI-FUNIL -->
     <main id="view-kanban" class="flex-1 flex flex-col p-4 max-w-[1600px] w-full mx-auto">
-      <!-- Barra de Funis e Filtros -->
       <div class="flex flex-wrap items-center justify-between gap-3 mb-4 bg-slate-900/60 border border-slate-800/80 p-3 rounded-2xl">
         <div class="flex items-center gap-2 flex-wrap" id="funnel-selector"></div>
 
@@ -119,13 +96,11 @@
         </div>
       </div>
 
-      <!-- Board Horizontal -->
       <div id="kanban-board" class="flex-1 flex gap-4 overflow-x-auto pb-4 items-start"></div>
     </main>
 
     <!-- ABA 2: DASHBOARD INTELIGENTE -->
     <main id="view-dashboard" class="hidden flex-1 p-4 max-w-[1600px] w-full mx-auto space-y-5">
-      <!-- Filtros Cruzados -->
       <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-wrap items-end gap-3">
         <div>
           <label class="block text-[11px] text-slate-400 mb-1">Período</label>
@@ -156,10 +131,8 @@
         </div>
       </div>
 
-      <!-- Cards KPI -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="dash-kpis"></div>
 
-      <!-- Grid Inferior: Funil de Conversão + Financeiro/Tráfego + Retornos/Perdas -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div class="bg-slate-900 border border-slate-800 p-5 rounded-2xl">
           <h3 class="text-sm font-bold text-white mb-3">📊 Conversão por Etapa (Prospecção)</h3>
@@ -182,7 +155,6 @@
   <!-- MODAL 1: FICHA COMPLETA DO LEAD -->
   <div id="lead-modal" class="fixed inset-0 bg-black/80 z-40 hidden items-center justify-center p-4 overflow-y-auto">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
-      <!-- Header do Modal -->
       <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
         <div>
           <span id="modal-stage-badge" class="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400"></span>
@@ -196,9 +168,7 @@
         </div>
       </div>
 
-      <!-- Corpo em 2 Colunas -->
       <div class="p-6 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- Coluna Esquerda (7 cols): Dados, Contatos, Decisores, Tráfego -->
         <div class="lg:col-span-7 space-y-4">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -233,7 +203,6 @@
             </div>
           </div>
 
-          <!-- Múltiplos Telefones + Botão WhatsApp 1-Clique -->
           <div class="bg-slate-950 border border-slate-800 p-3.5 rounded-xl space-y-2.5">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold text-slate-200">📱 Telefones & WhatsApp 1-Clique</span>
@@ -242,7 +211,6 @@
             <div id="phones-list" class="space-y-2"></div>
           </div>
 
-          <!-- Decisores -->
           <div class="bg-slate-950 border border-slate-800 p-3.5 rounded-xl space-y-2.5">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold text-slate-200">👤 Decisores / Contatos</span>
@@ -251,13 +219,11 @@
             <div id="makers-list" class="space-y-2"></div>
           </div>
 
-          <!-- Dores / Diagnóstico -->
           <div>
             <label class="block text-[11px] text-slate-400 mb-1">Dores Identificadas / Diagnóstico Comercial</label>
             <textarea id="f-pains" rows="2" placeholder="Ex: Não tem site, demora responder no direct, quer lotar agenda..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></textarea>
           </div>
 
-          <!-- Bloco Pós-Venda & Tráfego (Visível no Funil Pós-Venda ou Leads Ganhos) -->
           <div id="postsales-box" class="hidden bg-emerald-950/20 border border-emerald-500/30 p-3.5 rounded-xl space-y-3">
             <span class="text-xs font-bold text-emerald-400 block">🚀 Controle de Plano, Tráfego & Entrega</span>
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
@@ -293,9 +259,7 @@
           </button>
         </div>
 
-        <!-- Coluna Direita (5 cols): Próxima Atividade + Histórico de Comentários -->
         <div class="lg:col-span-5 flex flex-col gap-4 border-t lg:border-t-0 lg:border-l border-slate-800 pt-4 lg:pt-0 lg:pl-5">
-          <!-- Agendar Atividade / Alerta -->
           <div class="bg-slate-950 border border-slate-800 p-3.5 rounded-xl space-y-2.5">
             <span class="text-xs font-bold text-amber-400 block">⏰ Agendar Próxima Atividade / Follow-up</span>
             <div class="grid grid-cols-2 gap-2">
@@ -314,7 +278,6 @@
             <div id="activities-list" class="space-y-1.5 max-h-32 overflow-y-auto pt-1"></div>
           </div>
 
-          <!-- Comentários com Fixar no Topo -->
           <div class="flex-1 flex flex-col bg-slate-950 border border-slate-800 p-3.5 rounded-xl">
             <span class="text-xs font-bold text-slate-200 mb-2">📝 Histórico & Notas (📌 Fixe o principal)</span>
             <div class="flex gap-2 mb-3">
@@ -342,7 +305,6 @@
         <button type="button" onclick="selectCloseOutcome('lost')" id="out-lost" class="py-2.5 rounded-xl border border-slate-700 bg-slate-950 text-slate-300 font-bold text-xs">🔴 Perdido</button>
       </div>
 
-      <!-- Opção GANHO -->
       <div id="close-won-fields" class="space-y-3">
         <p class="text-xs text-slate-400">O card permanece em <b>Fechado</b> e uma cópia exata vai direto para o funil de <b>Pós-Venda & Entrega</b>.</p>
         <div>
@@ -351,7 +313,6 @@
         </div>
       </div>
 
-      <!-- Opção SEM TIMING (Retornar depois) -->
       <div id="close-return-fields" class="hidden space-y-3">
         <p class="text-xs text-slate-400">O lead sairá da frente hoje e voltará sozinho para a coluna <b>Retorno de Lead</b> na data escolhida.</p>
         <div>
@@ -369,7 +330,6 @@
         </div>
       </div>
 
-      <!-- Opção PERDIDO DEFINITIVO -->
       <div id="close-lost-fields" class="hidden space-y-3">
         <div>
           <label class="block text-xs text-slate-300 mb-1">Motivo do Descarte</label>
@@ -406,8 +366,11 @@
 
   <script>
     // =========================================================================
-    // INICIALIZAÇÃO E ESTADO GLOBAL
+    // CONFIGURAÇÃO SUPABASE (COLE SUA ANON PUBLIC KEY ABAIXO)
     // =========================================================================
+    const SUPABASE_URL = 'https://rabwcytgbvblvrqhsppa.supabase.co';
+    const SUPABASE_ANON_KEY = 'COLE_SUA_ANON_KEY_AQUI';
+
     let sb = null;
     let currentUser = null;
     let workspaceId = null;
@@ -425,22 +388,22 @@
     window.addEventListener('DOMContentLoaded', async () => {
       initBoardPanning();
 
-      const savedUrl = localStorage.getItem('vf_sb_url') || 'https://rabwcytgbvblvrqhsppa.supabase.co';
-      const savedKey = localStorage.getItem('vf_sb_key') || '';
-      document.getElementById('sb-url').value = savedUrl;
-      document.getElementById('sb-key').value = savedKey;
+      const activeKey = SUPABASE_ANON_KEY !== 'COLE_SUA_ANON_KEY_AQUI'
+        ? SUPABASE_ANON_KEY
+        : (localStorage.getItem('vf_sb_key') || '');
 
-      if (savedUrl && savedKey) {
-        initSupabaseClient(savedUrl, savedKey);
-        const { data: { session } } = await sb.auth.getSession();
-        if (session) {
-          currentUser = session.user;
-          await bootApp();
-        }
+      if (!activeKey) {
+        return showToast('Cole a Anon Public Key no arquivo index.html antes de acessar.', true);
+      }
+
+      sb = window.supabase.createClient(SUPABASE_URL, activeKey);
+      const { data: { session } } = await sb.auth.getSession();
+      if (session) {
+        currentUser = session.user;
+        await bootApp();
       }
     });
 
-    // Arrastar quadro Kanban com o mouse (Grab-to-Scroll) + Roda do mouse
     function initBoardPanning() {
       const board = document.getElementById('kanban-board');
       let isDown = false;
@@ -481,28 +444,9 @@
       }, { passive: false });
     }
 
-    function toggleConfigBox() {
-      document.getElementById('config-fields').classList.toggle('hidden');
-    }
-
-    function saveSupabaseConfig() {
-      const url = document.getElementById('sb-url').value.trim();
-      const key = document.getElementById('sb-key').value.trim();
-      if (!url || !key) return showToast('Preencha a URL e a Anon Key do Supabase.', true);
-      localStorage.setItem('vf_sb_url', url);
-      localStorage.setItem('vf_sb_key', key);
-      initSupabaseClient(url, key);
-      showToast('Conexão salva! Agora faça seu login.');
-    }
-
-    function initSupabaseClient(url, key) {
-      sb = window.supabase.createClient(url, key);
-    }
-
     async function handleLogin(e) {
       e.preventDefault();
-      if (!sb) saveSupabaseConfig();
-      if (!sb) return;
+      if (!sb) return showToast('Configure a Anon Key no index.html.', true);
 
       const email = document.getElementById('login-email').value.trim();
       const password = document.getElementById('login-password').value;
@@ -559,9 +503,6 @@
       }
     }
 
-    // =========================================================================
-    // AUTOMAÇÃO DE RETORNO AGENDADO (Coluna "Retorno de Lead")
-    // =========================================================================
     async function processScheduledReturns() {
       const today = new Date().toISOString().split('T')[0];
       const dueReturns = leads.filter(l => l.status === 'scheduled_return' && l.return_date && l.return_date <= today);
@@ -582,9 +523,6 @@
       showToast(`🔔 ${dueReturns.length} lead(s) voltaram hoje para "Retorno de Lead"!`);
     }
 
-    // =========================================================================
-    // NAVEGAÇÃO ENTRE ABAS E FUNIS
-    // =========================================================================
     function switchTab(tab) {
       const isKanban = tab === 'kanban';
       document.getElementById('view-kanban').classList.toggle('hidden', !isKanban);
@@ -624,9 +562,6 @@
       renderKanban();
     }
 
-    // =========================================================================
-    // RENDERIZAÇÃO DO KANBAN
-    // =========================================================================
     function getLeadActivityStatus(leadId) {
       const leadActs = activities.filter(a => a.lead_id === leadId && !a.completed);
       if (leadActs.length === 0) return { code: 'none', color: 'bg-slate-600', label: 'Sem tarefa' };
@@ -729,9 +664,6 @@
       `;
     }
 
-    // =========================================================================
-    // DRAG & DROP + GATILHO DE FECHAMENTO
-    // =========================================================================
     async function handleDrop(e, targetStageId, isClosingStage) {
       e.preventDefault();
       e.currentTarget.classList.remove('card-drag-over');
@@ -748,9 +680,6 @@
       }
     }
 
-    // =========================================================================
-    // MODAL DE ENCERRAMENTO (GANHO / SEM TIMING / PERDIDO)
-    // =========================================================================
     function openClosingModal(leadId) {
       closingLeadId = leadId;
       const planSelect = document.getElementById('close-plan-select');
@@ -858,9 +787,6 @@
       renderKanban();
     }
 
-    // =========================================================================
-    // FICHA DO LEAD (CRIAR, EDITAR, TELEFONES, DECISORES, COMENTÁRIOS, TAREFAS)
-    // =========================================================================
     function openNewLeadModal() {
       currentLeadId = null;
       document.getElementById('modal-lead-title').textContent = 'Novo Lead Manual';
@@ -1095,9 +1021,6 @@
       showToast('Atividade concluída!');
     }
 
-    // =========================================================================
-    // GERENCIADOR DE COLUNAS DO FUNIL
-    // =========================================================================
     function openStageManagerModal() {
       const list = document.getElementById('stage-manager-list');
       const fStages = stages.filter(s => s.funnel_id === activeFunnelId);
@@ -1136,9 +1059,6 @@
       renderKanban();
     }
 
-    // =========================================================================
-    // DASHBOARD COMERCIAL, GEOGRÁFICO & CAIXA
-    // =========================================================================
     function populateDashboardFilters() {
       const cities = [...new Set(leads.map(l => l.city).filter(Boolean))].sort();
       const segments = [...new Set(leads.map(l => l.segment).filter(Boolean))].sort();
@@ -1252,9 +1172,6 @@
       `;
     }
 
-    // =========================================================================
-    // UTILITÁRIOS DE UI
-    // =========================================================================
     function openModal(id) {
       const el = document.getElementById(id);
       el.classList.remove('hidden');
