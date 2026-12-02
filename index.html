@@ -1,0 +1,1247 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vitally Flow | Cockpit Comercial & CRM</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #090D16; color: #F1F5F9; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0F172A; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    .kanban-col { min-width: 300px; max-width: 300px; }
+    .card-drag-over { border: 2px dashed #10B981 !important; background-color: rgba(16, 185, 129, 0.08) !important; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOAST DE NOTIFICAÇÃO -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-slate-800 border border-emerald-500/40 text-white px-4 py-3 rounded-xl shadow-2xl text-sm font-medium flex items-center gap-2"></div>
+
+  <!-- TELA 1: CONFIGURAÇÃO / LOGIN -->
+  <div id="auth-screen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950/30">
+    <div class="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-2xl p-8 shadow-2xl">
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-extrabold text-xl">V</div>
+        <div>
+          <h1 class="text-xl font-bold text-white tracking-tight">Vitally Flow</h1>
+          <p class="text-xs text-slate-400">Cockpit Comercial & Pós-Venda • Grupo Vitally</p>
+        </div>
+      </div>
+
+      <!-- Bloco de Conexão Supabase (Salvo localmente no navegador) -->
+      <div id="config-box" class="mb-5 p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-amber-400 uppercase tracking-wider">Conexão Supabase</span>
+          <button type="button" onclick="toggleConfigBox()" class="text-xs text-slate-400 hover:text-white underline">Ocultar/Mostrar</button>
+        </div>
+        <div id="config-fields" class="space-y-2.5">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Project URL</label>
+            <input id="sb-url" type="text" placeholder="https://seu-projeto.supabase.co" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:border-emerald-500 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Anon Public Key</label>
+            <input id="sb-key" type="password" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:border-emerald-500 outline-none" />
+          </div>
+          <button type="button" onclick="saveSupabaseConfig()" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-emerald-400 transition">Salvar Conexão</button>
+        </div>
+      </div>
+
+      <!-- Formulário de Login -->
+      <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">E-mail de Acesso</label>
+          <input id="login-email" type="email" required placeholder="seu@email.com" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:border-emerald-500 outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Senha</label>
+          <input id="login-password" type="password" required placeholder="••••••••" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:border-emerald-500 outline-none" />
+        </div>
+        <button type="submit" id="login-btn" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition shadow-lg shadow-emerald-500/20">
+          Entrar no Vitally Flow
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- TELA 2: SISTEMA PRINCIPAL -->
+  <div id="app-screen" class="hidden flex-1 flex flex-col">
+    <!-- TOPBAR -->
+    <header class="bg-slate-900/95 border-b border-slate-800 px-4 py-3 sticky top-0 z-30">
+      <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+        <!-- Marca e Navegação -->
+        <div class="flex items-center gap-4">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-emerald-500 text-slate-950 flex items-center justify-center font-black text-base">V</div>
+            <span class="font-bold text-white text-base tracking-tight">Vitally <span class="text-emerald-400">Flow</span></span>
+          </div>
+
+          <nav class="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800">
+            <button onclick="switchTab('kanban')" id="tab-kanban" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 transition">Kanban & Funis</button>
+            <button onclick="switchTab('dashboard')" id="tab-dashboard" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">Dashboard & Caixa</button>
+          </nav>
+        </div>
+
+        <!-- Controles Rápidos -->
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <button onclick="openNewLeadModal()" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition">
+            <span>+ Novo Lead</span>
+          </button>
+          <button onclick="openStageManagerModal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-xs transition">
+            ⚙️ Colunas / Funil
+          </button>
+          <button onclick="handleLogout()" class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 hover:border-red-500/50 text-slate-400 hover:text-red-400 text-xs transition">
+            Sair
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ABA 1: KANBAN MULTI-FUNIL -->
+    <main id="view-kanban" class="flex-1 flex flex-col p-4 max-w-[1600px] w-full mx-auto">
+      <!-- Barra de Funis e Filtros -->
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4 bg-slate-900/60 border border-slate-800/80 p-3 rounded-2xl">
+        <div class="flex items-center gap-2 flex-wrap" id="funnel-selector"></div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <input id="search-leads" oninput="renderKanban()" type="text" placeholder="Buscar empresa, bairro, tel..." class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:border-emerald-500 outline-none w-52" />
+          <button id="btn-filter-due" onclick="toggleDueFilter()" class="px-3 py-1.5 rounded-xl border border-slate-700 bg-slate-950 text-xs font-semibold text-slate-300 hover:border-amber-500 transition flex items-center gap-1.5">
+            <span>🔔 Só Hoje / Atrasados</span>
+            <span id="due-badge" class="bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">0</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Board Horizontal -->
+      <div id="kanban-board" class="flex-1 flex gap-4 overflow-x-auto pb-4 items-start"></div>
+    </main>
+
+    <!-- ABA 2: DASHBOARD INTELIGENTE -->
+    <main id="view-dashboard" class="hidden flex-1 p-4 max-w-[1600px] w-full mx-auto space-y-5">
+      <!-- Filtros Cruzados -->
+      <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-wrap items-end gap-3">
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">Período</label>
+          <select id="dash-period" onchange="renderDashboard()" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none">
+            <option value="all">Todo o Período</option>
+            <option value="today">Hoje</option>
+            <option value="7d">Últimos 7 dias</option>
+            <option value="30d" selected>Últimos 30 dias</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">Cidade</label>
+          <select id="dash-city" onchange="updateNeighborhoodFilter(); renderDashboard()" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none">
+            <option value="">Todas as Cidades</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">Bairro</label>
+          <select id="dash-neighborhood" onchange="renderDashboard()" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none">
+            <option value="">Todos os Bairros</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">Segmento / Nicho</label>
+          <select id="dash-segment" onchange="renderDashboard()" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none">
+            <option value="">Todos os Segmentos</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Cards KPI -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="dash-kpis"></div>
+
+      <!-- Grid Inferior: Funil de Conversão + Financeiro/Tráfego + Retornos/Perdas -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="bg-slate-900 border border-slate-800 p-5 rounded-2xl">
+          <h3 class="text-sm font-bold text-white mb-3">📊 Conversão por Etapa (Prospecção)</h3>
+          <div id="dash-funnel-bars" class="space-y-3"></div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 p-5 rounded-2xl">
+          <h3 class="text-sm font-bold text-white mb-3">💰 Caixa, Tráfego & Cliques Reais</h3>
+          <div id="dash-finance-box" class="space-y-3 text-xs"></div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 p-5 rounded-2xl">
+          <h3 class="text-sm font-bold text-white mb-3">⏳ Fila de Retorno & Motivos de Perda</h3>
+          <div id="dash-loss-box" class="space-y-3 text-xs"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- MODAL 1: FICHA COMPLETA DO LEAD -->
+  <div id="lead-modal" class="fixed inset-0 bg-black/80 z-40 hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+      <!-- Header do Modal -->
+      <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
+        <div>
+          <span id="modal-stage-badge" class="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400"></span>
+          <h2 id="modal-lead-title" class="text-lg font-bold text-white mt-1">Ficha do Lead</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-trigger-close-modal" onclick="openClosingModal(currentLeadId)" class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">
+            🏁 Encerrar / Ganho
+          </button>
+          <button onclick="closeModal('lead-modal')" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">✕</button>
+        </div>
+      </div>
+
+      <!-- Corpo em 2 Colunas -->
+      <div class="p-6 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Coluna Esquerda (7 cols): Dados, Contatos, Decisores, Tráfego -->
+        <div class="lg:col-span-7 space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Nome da Empresa / Profissional *</label>
+              <input id="f-name" type="text" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Segmento / Nicho</label>
+              <input id="f-segment" type="text" placeholder="Ex: Estética, Refrigeração..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Cidade</label>
+              <input id="f-city" type="text" placeholder="Belém, Ananindeua..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Bairro</label>
+              <input id="f-neighborhood" type="text" placeholder="Cidade Nova, Marco..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Instagram (@perfil ou URL)</label>
+              <div class="flex gap-1.5">
+                <input id="f-instagram" type="text" placeholder="@perfil" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+                <button type="button" onclick="openExternalLink('instagram')" class="px-2.5 rounded-xl bg-pink-500/20 text-pink-400 text-xs font-bold">↗</button>
+              </div>
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Link Google Maps</label>
+              <div class="flex gap-1.5">
+                <input id="f-maps" type="text" placeholder="https://maps.google.com/..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+                <button type="button" onclick="openExternalLink('maps')" class="px-2.5 rounded-xl bg-blue-500/20 text-blue-400 text-xs font-bold">↗</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Múltiplos Telefones + Botão WhatsApp 1-Clique -->
+          <div class="bg-slate-950 border border-slate-800 p-3.5 rounded-xl space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-200">📱 Telefones & WhatsApp 1-Clique</span>
+              <button type="button" onclick="addPhoneRow()" class="text-[11px] text-emerald-400 hover:underline font-semibold">+ Adicionar Telefone</button>
+            </div>
+            <div id="phones-list" class="space-y-2"></div>
+          </div>
+
+          <!-- Decisores -->
+          <div class="bg-slate-950 border border-slate-800 p-3.5 rounded-xl space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-200">👤 Decisores / Contatos</span>
+              <button type="button" onclick="addMakerRow()" class="text-[11px] text-emerald-400 hover:underline font-semibold">+ Adicionar Pessoa</button>
+            </div>
+            <div id="makers-list" class="space-y-2"></div>
+          </div>
+
+          <!-- Dores / Diagnóstico -->
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Dores Identificadas / Diagnóstico Comercial</label>
+            <textarea id="f-pains" rows="2" placeholder="Ex: Não tem site, demora responder no direct, quer lotar agenda..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></textarea>
+          </div>
+
+          <!-- Bloco Pós-Venda & Tráfego (Visível no Funil Pós-Venda ou Leads Ganhos) -->
+          <div id="postsales-box" class="hidden bg-emerald-950/20 border border-emerald-500/30 p-3.5 rounded-xl space-y-3">
+            <span class="text-xs font-bold text-emerald-400 block">🚀 Controle de Plano, Tráfego & Entrega</span>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+              <div>
+                <label class="block text-[10px] text-slate-400">Valor Plano (R$)</label>
+                <input id="f-deal-value" type="number" step="0.01" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400">Verba Meta Ads (R$)</label>
+                <input id="f-ad-budget" type="number" step="0.01" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400">Comissão Triagem (R$)</label>
+                <input id="f-ops-comm" type="number" step="0.01" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400">Slug Página ClienteNoZap</label>
+                <input id="f-page-slug" type="text" placeholder="ex: santos-detail" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400">Cliques WhatsApp</label>
+                <input id="f-wa-clicks" type="number" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400">Alerta Renovação</label>
+                <input id="f-renewal-date" type="date" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white" />
+              </div>
+            </div>
+          </div>
+
+          <button type="button" onclick="saveLeadDetails()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition">
+            💾 Salvar Alterações do Card
+          </button>
+        </div>
+
+        <!-- Coluna Direita (5 cols): Próxima Atividade + Histórico de Comentários -->
+        <div class="lg:col-span-5 flex flex-col gap-4 border-t lg:border-t-0 lg:border-l border-slate-800 pt-4 lg:pt-0 lg:pl-5">
+          <!-- Agendar Atividade / Alerta -->
+          <div class="bg-slate-950 border border-slate-800 p-3.5 rounded-xl space-y-2.5">
+            <span class="text-xs font-bold text-amber-400 block">⏰ Agendar Próxima Atividade / Follow-up</span>
+            <div class="grid grid-cols-2 gap-2">
+              <select id="act-type" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white">
+                <option value="whatsapp">💬 Follow-up Zap</option>
+                <option value="call">📞 Ligação</option>
+                <option value="nutrition">🌱 Nutrição</option>
+                <option value="renewal">🔄 Renovação</option>
+              </select>
+              <input id="act-date" type="datetime-local" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white" />
+            </div>
+            <div class="flex gap-2">
+              <input id="act-title" type="text" placeholder="Ex: Cobrar retorno da prévia..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" />
+              <button type="button" onclick="addActivity()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">Agendar</button>
+            </div>
+            <div id="activities-list" class="space-y-1.5 max-h-32 overflow-y-auto pt-1"></div>
+          </div>
+
+          <!-- Comentários com Fixar no Topo -->
+          <div class="flex-1 flex flex-col bg-slate-950 border border-slate-800 p-3.5 rounded-xl">
+            <span class="text-xs font-bold text-slate-200 mb-2">📝 Histórico & Notas (📌 Fixe o principal)</span>
+            <div class="flex gap-2 mb-3">
+              <input id="new-comment-text" type="text" placeholder="Registrar conversa ou observação..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" onkeydown="if(event.key==='Enter') addComment()" />
+              <button type="button" onclick="addComment()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-400 font-bold text-xs">Enviar</button>
+            </div>
+            <div id="comments-list" class="space-y-2 overflow-y-auto max-h-64 pr-1"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: POP-UP DE ENCERRAMENTO (GANHO / PERDIDO / RETORNO AGENDADO) -->
+  <div id="closing-modal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">🏁 Resultado da Negociação</h3>
+        <button onclick="closeModal('closing-modal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2">
+        <button type="button" onclick="selectCloseOutcome('won')" id="out-won" class="py-2.5 rounded-xl border border-emerald-500 bg-emerald-500/20 text-emerald-300 font-bold text-xs">🟢 Ganho</button>
+        <button type="button" onclick="selectCloseOutcome('return')" id="out-return" class="py-2.5 rounded-xl border border-slate-700 bg-slate-950 text-slate-300 font-bold text-xs">⏳ Sem Timing</button>
+        <button type="button" onclick="selectCloseOutcome('lost')" id="out-lost" class="py-2.5 rounded-xl border border-slate-700 bg-slate-950 text-slate-300 font-bold text-xs">🔴 Perdido</button>
+      </div>
+
+      <!-- Opção GANHO -->
+      <div id="close-won-fields" class="space-y-3">
+        <p class="text-xs text-slate-400">O card permanece em <b>Fechado</b> e uma cópia exata vai direto para o funil de <b>Pós-Venda & Entrega</b>.</p>
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">Plano Fechado</label>
+          <select id="close-plan-select" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></select>
+        </div>
+      </div>
+
+      <!-- Opção SEM TIMING (Retornar depois) -->
+      <div id="close-return-fields" class="hidden space-y-3">
+        <p class="text-xs text-slate-400">O lead sairá da frente hoje e voltará sozinho para a coluna <b>Retorno de Lead</b> na data escolhida.</p>
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">Retornar em:</label>
+          <select id="close-return-days" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            <option value="15">Daqui a 15 dias</option>
+            <option value="30" selected>Daqui a 30 dias (1 mês)</option>
+            <option value="60">Daqui a 60 dias (2 meses)</option>
+            <option value="90">Daqui a 90 dias (3 meses)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">Motivo / Observação do Retorno</label>
+          <input id="close-return-reason" type="text" placeholder="Ex: Pediu para falar após virar o mês..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        </div>
+      </div>
+
+      <!-- Opção PERDIDO DEFINITIVO -->
+      <div id="close-lost-fields" class="hidden space-y-3">
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">Motivo do Descarte</label>
+          <select id="close-lost-reason" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            <option value="Não respondeu após cadência">Não respondeu após cadência</option>
+            <option value="Sem orçamento / Achou caro">Sem orçamento / Achou caro</option>
+            <option value="Já possui site/estrutura">Já possui site/estrutura</option>
+            <option value="Número inválido / Fechou">Número inválido / Empresa fechou</option>
+            <option value="Sem interesse no momento">Sem interesse no momento</option>
+          </select>
+        </div>
+      </div>
+
+      <button type="button" onclick="confirmClosing()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">
+        Confirmar Encerramento
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL 3: GERENCIADOR DE COLUNAS / FUNIS -->
+  <div id="stage-modal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">⚙️ Colunas do Funil Atual</h3>
+        <button onclick="closeModal('stage-modal')" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div id="stage-manager-list" class="space-y-2 max-h-60 overflow-y-auto"></div>
+      <div class="flex gap-2 pt-2 border-t border-slate-800">
+        <input id="new-stage-name" type="text" placeholder="Nome da nova coluna..." class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <button onclick="createNewStage()" class="px-3.5 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs">+ Criar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // INICIALIZAÇÃO E ESTADO GLOBAL
+    // =========================================================================
+    let sb = null;
+    let currentUser = null;
+    let workspaceId = null;
+    let funnels = [];
+    let stages = [];
+    let plans = [];
+    let leads = [];
+    let activities = [];
+    let activeFunnelId = null;
+    let currentLeadId = null;
+    let closingLeadId = null;
+    let selectedOutcome = 'won';
+    let filterOnlyDue = false;
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      const savedUrl = localStorage.getItem('vf_sb_url') || 'https://rabwcytgbvblvrqhsppa.supabase.co';
+      const savedKey = localStorage.getItem('vf_sb_key') || '';
+      document.getElementById('sb-url').value = savedUrl;
+      document.getElementById('sb-key').value = savedKey;
+
+      if (savedUrl && savedKey) {
+        initSupabaseClient(savedUrl, savedKey);
+        const { data: { session } } = await sb.auth.getSession();
+        if (session) {
+          currentUser = session.user;
+          await bootApp();
+        }
+      }
+    });
+
+    function toggleConfigBox() {
+      document.getElementById('config-fields').classList.toggle('hidden');
+    }
+
+    function saveSupabaseConfig() {
+      const url = document.getElementById('sb-url').value.trim();
+      const key = document.getElementById('sb-key').value.trim();
+      if (!url || !key) return showToast('Preencha a URL e a Anon Key do Supabase.', true);
+      localStorage.setItem('vf_sb_url', url);
+      localStorage.setItem('vf_sb_key', key);
+      initSupabaseClient(url, key);
+      showToast('Conexão salva! Agora faça seu login.');
+    }
+
+    function initSupabaseClient(url, key) {
+      sb = window.supabase.createClient(url, key);
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      if (!sb) saveSupabaseConfig();
+      if (!sb) return;
+
+      const email = document.getElementById('login-email').value.trim();
+      const password = document.getElementById('login-password').value;
+      const btn = document.getElementById('login-btn');
+      btn.textContent = 'Entrando...';
+
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      btn.textContent = 'Entrar no Vitally Flow';
+
+      if (error) return showToast('Erro no login: ' + error.message, true);
+      currentUser = data.user;
+      await bootApp();
+    }
+
+    async function handleLogout() {
+      if (sb) await sb.auth.signOut();
+      location.reload();
+    }
+
+    async function bootApp() {
+      document.getElementById('auth-screen').classList.add('hidden');
+      document.getElementById('app-screen').classList.remove('hidden');
+
+      // Busca Workspace
+      const { data: wsData, error } = await sb.from('vf_workspaces').select('*').limit(1).single();
+      if (error || !wsData) {
+        return showToast('Workspace não encontrado. Verifique se o SQL foi rodado no Supabase.', true);
+      }
+      workspaceId = wsData.id;
+
+      await loadAllData();
+      await processScheduledReturns();
+      renderFunnelTabs();
+      renderKanban();
+      populateDashboardFilters();
+    }
+
+    async function loadAllData() {
+      const [fRes, sRes, pRes, lRes, aRes] = await Promise.all([
+        sb.from('vf_funnels').select('*').eq('workspace_id', workspaceId).order('position'),
+        sb.from('vf_stages').select('*').order('position'),
+        sb.from('vf_plans').select('*').eq('workspace_id', workspaceId).eq('active', true),
+        sb.from('vf_leads').select('*').eq('workspace_id', workspaceId).order('position'),
+        sb.from('vf_activities').select('*').eq('workspace_id', workspaceId).eq('completed', false)
+      ]);
+
+      funnels = fRes.data || [];
+      stages = sRes.data || [];
+      plans = pRes.data || [];
+      leads = lRes.data || [];
+      activities = aRes.data || [];
+
+      if (!activeFunnelId && funnels.length > 0) {
+        activeFunnelId = funnels[0].id;
+      }
+    }
+
+    // =========================================================================
+    // AUTOMAÇÃO DE RETORNO AGENDADO (Coluna "Retorno de Lead")
+    // =========================================================================
+    async function processScheduledReturns() {
+      const today = new Date().toISOString().split('T')[0];
+      const dueReturns = leads.filter(l => l.status === 'scheduled_return' && l.return_date && l.return_date <= today);
+      if (dueReturns.length === 0) return;
+
+      const prospFunnel = funnels.find(f => f.type === 'prospecting') || funnels[0];
+      const returnStage = stages.find(s => s.funnel_id === prospFunnel.id && s.is_return_stage) || stages.find(s => s.funnel_id === prospFunnel.id);
+
+      for (const lead of dueReturns) {
+        await sb.from('vf_leads').update({
+          status: 'active',
+          funnel_id: prospFunnel.id,
+          stage_id: returnStage.id,
+          return_date: null
+        }).eq('id', lead.id);
+      }
+      await loadAllData();
+      showToast(`🔔 ${dueReturns.length} lead(s) voltaram hoje para "Retorno de Lead"!`);
+    }
+
+    // =========================================================================
+    // NAVEGAÇÃO ENTRE ABAS E FUNIS
+    // =========================================================================
+    function switchTab(tab) {
+      const isKanban = tab === 'kanban';
+      document.getElementById('view-kanban').classList.toggle('hidden', !isKanban);
+      document.getElementById('view-dashboard').classList.toggle('hidden', isKanban);
+
+      document.getElementById('tab-kanban').className = isKanban
+        ? 'px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 transition'
+        : 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition';
+      document.getElementById('tab-dashboard').className = !isKanban
+        ? 'px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 transition'
+        : 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition';
+
+      if (!isKanban) renderDashboard();
+    }
+
+    function renderFunnelTabs() {
+      const container = document.getElementById('funnel-selector');
+      container.innerHTML = funnels.map(f => {
+        const active = f.id === activeFunnelId;
+        return `<button onclick="selectFunnel('${f.id}')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${
+          active ? 'bg-slate-800 text-emerald-400 border border-emerald-500/40' : 'text-slate-400 hover:text-white'
+        }">${f.type === 'post_sales' ? '🚀 ' : '🎯 '}${f.name}</button>`;
+      }).join('');
+    }
+
+    function selectFunnel(id) {
+      activeFunnelId = id;
+      renderFunnelTabs();
+      renderKanban();
+    }
+
+    function toggleDueFilter() {
+      filterOnlyDue = !filterOnlyDue;
+      const btn = document.getElementById('btn-filter-due');
+      btn.classList.toggle('border-amber-500', filterOnlyDue);
+      btn.classList.toggle('bg-amber-500/10', filterOnlyDue);
+      renderKanban();
+    }
+
+    // =========================================================================
+    // RENDERIZAÇÃO DO KANBAN
+    // =========================================================================
+    function getLeadActivityStatus(leadId) {
+      const leadActs = activities.filter(a => a.lead_id === leadId && !a.completed);
+      if (leadActs.length === 0) return { code: 'none', color: 'bg-slate-600', label: 'Sem tarefa' };
+
+      const now = new Date();
+      const endOfToday = new Date();
+      endOfToday.setHours(23, 59, 59, 999);
+
+      const earliest = leadActs.sort((a, b) => new Date(a.due_at) - new Date(b.due_at))[0];
+      const due = new Date(earliest.due_at);
+
+      if (due < now) return { code: 'overdue', color: 'bg-red-500 animate-pulse', label: 'Atrasado' };
+      if (due <= endOfToday) return { code: 'today', color: 'bg-amber-400', label: 'Vence Hoje' };
+      return { code: 'future', color: 'bg-emerald-500', label: 'Agendado' };
+    }
+
+    function renderKanban() {
+      const board = document.getElementById('kanban-board');
+      const query = document.getElementById('search-leads').value.toLowerCase().trim();
+      const funnelStages = stages.filter(s => s.funnel_id === activeFunnelId);
+
+      // Atualiza contador de alertas Hoje/Atrasados
+      const allDueCount = leads.filter(l => l.funnel_id === activeFunnelId && l.status !== 'lost' && l.status !== 'scheduled_return')
+        .filter(l => ['overdue', 'today'].includes(getLeadActivityStatus(l.id).code)).length;
+      document.getElementById('due-badge').textContent = allDueCount;
+
+      board.innerHTML = funnelStages.map(stage => {
+        let stageLeads = leads.filter(l =>
+          l.funnel_id === activeFunnelId &&
+          l.stage_id === stage.id &&
+          l.status !== 'lost' &&
+          l.status !== 'scheduled_return'
+        );
+
+        if (query) {
+          stageLeads = stageLeads.filter(l =>
+            (l.business_name || '').toLowerCase().includes(query) ||
+            (l.neighborhood || '').toLowerCase().includes(query) ||
+            (l.city || '').toLowerCase().includes(query) ||
+            (l.primary_phone || '').includes(query)
+          );
+        }
+
+        if (filterOnlyDue) {
+          stageLeads = stageLeads.filter(l => ['overdue', 'today'].includes(getLeadActivityStatus(l.id).code));
+        }
+
+        return `
+          <div class="kanban-col bg-slate-900/90 border border-slate-800 rounded-2xl p-3 flex flex-col max-h-[calc(100vh-200px)]"
+               ondragover="event.preventDefault(); this.classList.add('card-drag-over')"
+               ondragleave="this.classList.remove('card-drag-over')"
+               ondrop="handleDrop(event, '${stage.id}', ${stage.is_closing_stage})">
+            <div class="flex items-center justify-between mb-3 px-1">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full" style="background:${stage.color || '#10B981'}"></span>
+                <h4 class="text-xs font-bold text-slate-200 uppercase tracking-wide">${stage.name}</h4>
+              </div>
+              <span class="text-[11px] font-bold bg-slate-800 text-slate-300 px-2 py-0.5 rounded-full">${stageLeads.length}</span>
+            </div>
+
+            <div class="space-y-2.5 overflow-y-auto pr-1 flex-1">
+              ${stageLeads.map(lead => renderLeadCard(lead)).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderLeadCard(lead) {
+      const act = getLeadActivityStatus(lead.id);
+      const cleanPhone = (lead.primary_phone || '').replace(/\D/g, '');
+      const waLink = cleanPhone ? `https://wa.me/${cleanPhone.startsWith('55') ? cleanPhone : '55' + cleanPhone}` : null;
+
+      return `
+        <div draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${lead.id}')"
+             onclick="openLeadModal('${lead.id}')"
+             class="bg-slate-950 hover:bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-xl p-3 cursor-pointer transition shadow-sm space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <h5 class="text-xs font-bold text-white leading-snug">${lead.business_name}</h5>
+            <span title="${act.label}" class="w-2.5 h-2.5 rounded-full shrink-0 mt-0.5 ${act.color}"></span>
+          </div>
+
+          <div class="flex flex-wrap gap-1 text-[10px]">
+            ${lead.segment ? `<span class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">${lead.segment}</span>` : ''}
+            ${lead.neighborhood || lead.city ? `<span class="px-2 py-0.5 rounded-md bg-slate-800/70 text-slate-400">📍 ${[lead.neighborhood, lead.city].filter(Boolean).join(' • ')}</span>` : ''}
+            ${lead.status === 'won' ? `<span class="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 font-bold">GANHO R$ ${lead.deal_value || 0}</span>` : ''}
+          </div>
+
+          ${lead.deal_value && funnels.find(f=>f.id===lead.funnel_id)?.type === 'post_sales' ? `
+            <div class="text-[11px] bg-emerald-950/40 border border-emerald-500/20 rounded-lg px-2 py-1 flex justify-between text-emerald-300">
+              <span>Plano: R$ ${lead.deal_value}</span>
+              <span>👆 ${lead.whatsapp_clicks || 0} cliques</span>
+            </div>
+          ` : ''}
+
+          <div class="flex items-center justify-between pt-1 border-t border-slate-900 text-[11px]">
+            <span class="text-slate-400 truncate max-w-[140px]">${lead.primary_phone || 'Sem telefone'}</span>
+            ${waLink ? `<a href="${waLink}" target="_blank" onclick="event.stopPropagation()" class="px-2 py-0.5 rounded-md bg-emerald-500/20 hover:bg-emerald-500 text-emerald-400 hover:text-slate-950 font-bold transition">Zap ↗</a>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // DRAG & DROP + GATILHO DE FECHAMENTO
+    // =========================================================================
+    async function handleDrop(e, targetStageId, isClosingStage) {
+      e.preventDefault();
+      e.currentTarget.classList.remove('card-drag-over');
+      const leadId = e.dataTransfer.getData('text/plain');
+      if (!leadId) return;
+
+      await sb.from('vf_leads').update({ stage_id: targetStageId, updated_at: new Date().toISOString() }).eq('id', leadId);
+      const lead = leads.find(l => l.id === leadId);
+      if (lead) lead.stage_id = targetStageId;
+      renderKanban();
+
+      if (isClosingStage) {
+        openClosingModal(leadId);
+      }
+    }
+
+    // =========================================================================
+    // MODAL DE ENCERRAMENTO (GANHO / SEM TIMING / PERDIDO)
+    // =========================================================================
+    function openClosingModal(leadId) {
+      closingLeadId = leadId;
+      const planSelect = document.getElementById('close-plan-select');
+      planSelect.innerHTML = plans.map(p =>
+        `<option value="${p.id}">${p.name} — R$ ${p.price} (${p.cycle_days} dias)</option>`
+      ).join('');
+      selectCloseOutcome('won');
+      openModal('closing-modal');
+    }
+
+    function selectCloseOutcome(outcome) {
+      selectedOutcome = outcome;
+      ['won', 'return', 'lost'].forEach(o => {
+        const btn = document.getElementById('out-' + o);
+        const active = o === outcome;
+        btn.className = active
+          ? 'py-2.5 rounded-xl border border-emerald-500 bg-emerald-500/20 text-emerald-300 font-bold text-xs'
+          : 'py-2.5 rounded-xl border border-slate-700 bg-slate-950 text-slate-300 font-bold text-xs';
+      });
+      document.getElementById('close-won-fields').classList.toggle('hidden', outcome !== 'won');
+      document.getElementById('close-return-fields').classList.toggle('hidden', outcome !== 'return');
+      document.getElementById('close-lost-fields').classList.toggle('hidden', outcome !== 'lost');
+    }
+
+    async function confirmClosing() {
+      const lead = leads.find(l => l.id === closingLeadId);
+      if (!lead) return;
+
+      if (selectedOutcome === 'won') {
+        const plan = plans.find(p => p.id === document.getElementById('close-plan-select').value);
+        const closingStage = stages.find(s => s.funnel_id === lead.funnel_id && s.is_closing_stage);
+        const today = new Date();
+        const alertDate = new Date();
+        alertDate.setDate(today.getDate() + (plan ? plan.alert_day : 12));
+
+        // 1. Mantém o card original como GANHO na última coluna de Prospecção
+        await sb.from('vf_leads').update({
+          status: 'won',
+          stage_id: closingStage ? closingStage.id : lead.stage_id,
+          plan_id: plan?.id || null,
+          deal_value: plan?.price || 0,
+          ad_budget: plan?.ad_budget || 0,
+          ops_commission: plan?.ops_commission || 0
+        }).eq('id', lead.id);
+
+        // 2. Cria cópia exata na 1ª coluna do Funil Pós-Venda
+        const postFunnel = funnels.find(f => f.type === 'post_sales');
+        const firstPostStage = stages.find(s => s.funnel_id === postFunnel?.id);
+        if (postFunnel && firstPostStage) {
+          await sb.from('vf_leads').insert({
+            workspace_id: workspaceId,
+            funnel_id: postFunnel.id,
+            stage_id: firstPostStage.id,
+            parent_lead_id: lead.id,
+            business_name: lead.business_name,
+            segment: lead.segment,
+            city: lead.city,
+            neighborhood: lead.neighborhood,
+            address: lead.address,
+            maps_url: lead.maps_url,
+            instagram: lead.instagram,
+            primary_phone: lead.primary_phone,
+            phones: lead.phones,
+            decision_makers: lead.decision_makers,
+            pains_notes: lead.pains_notes,
+            origin: lead.origin,
+            status: 'active',
+            plan_id: plan?.id || null,
+            deal_value: plan?.price || 0,
+            ad_budget: plan?.ad_budget || 0,
+            ops_commission: plan?.ops_commission || 0,
+            cycle_start_date: today.toISOString().split('T')[0],
+            renewal_alert_date: alertDate.toISOString().split('T')[0],
+            created_by: currentUser.id
+          });
+        }
+        showToast('🎉 Negócio Ganho! Card clonado para o Pós-Venda.');
+      }
+
+      if (selectedOutcome === 'return') {
+        const days = parseInt(document.getElementById('close-return-days').value, 10);
+        const reason = document.getElementById('close-return-reason').value.trim() || 'Sem timing no momento';
+        const retDate = new Date();
+        retDate.setDate(retDate.getDate() + days);
+
+        await sb.from('vf_leads').update({
+          status: 'scheduled_return',
+          lost_reason: reason,
+          return_date: retDate.toISOString().split('T')[0]
+        }).eq('id', lead.id);
+
+        showToast(`⏳ Agendado! O lead voltará sozinho em ${days} dias.`);
+      }
+
+      if (selectedOutcome === 'lost') {
+        const reason = document.getElementById('close-lost-reason').value;
+        await sb.from('vf_leads').update({
+          status: 'lost',
+          lost_reason: reason
+        }).eq('id', lead.id);
+        showToast('Lead marcado como perdido e arquivado.');
+      }
+
+      closeModal('closing-modal');
+      closeModal('lead-modal');
+      await loadAllData();
+      renderKanban();
+    }
+
+    // =========================================================================
+    // FICHA DO LEAD (CRIAR, EDITAR, TELEFONES, DECISORES, COMENTÁRIOS, TAREFAS)
+    // =========================================================================
+    function openNewLeadModal() {
+      currentLeadId = null;
+      document.getElementById('modal-lead-title').textContent = 'Novo Lead Manual';
+      document.getElementById('modal-stage-badge').textContent = 'Novo Cadastro';
+      ['f-name','f-segment','f-city','f-neighborhood','f-instagram','f-maps','f-pains','f-page-slug'].forEach(id => document.getElementById(id).value = '');
+      ['f-deal-value','f-ad-budget','f-ops-comm','f-wa-clicks'].forEach(id => document.getElementById(id).value = 0);
+      document.getElementById('f-renewal-date').value = '';
+      document.getElementById('phones-list').innerHTML = '';
+      document.getElementById('makers-list').innerHTML = '';
+      document.getElementById('comments-list').innerHTML = '<p class="text-[11px] text-slate-500">Salve o card primeiro para registrar comentários e tarefas.</p>';
+      document.getElementById('activities-list').innerHTML = '';
+      addPhoneRow('WhatsApp Principal', '');
+      openModal('lead-modal');
+    }
+
+    async function openLeadModal(leadId) {
+      currentLeadId = leadId;
+      const lead = leads.find(l => l.id === leadId);
+      if (!lead) return;
+
+      const stage = stages.find(s => s.id === lead.stage_id);
+      const funnel = funnels.find(f => f.id === lead.funnel_id);
+
+      document.getElementById('modal-lead-title').textContent = lead.business_name;
+      document.getElementById('modal-stage-badge').textContent = `${funnel?.name || ''} • ${stage?.name || ''}`;
+      document.getElementById('f-name').value = lead.business_name || '';
+      document.getElementById('f-segment').value = lead.segment || '';
+      document.getElementById('f-city').value = lead.city || '';
+      document.getElementById('f-neighborhood').value = lead.neighborhood || '';
+      document.getElementById('f-instagram').value = lead.instagram || '';
+      document.getElementById('f-maps').value = lead.maps_url || '';
+      document.getElementById('f-pains').value = lead.pains_notes || '';
+
+      // Pós-venda / Financeiro
+      const showPost = funnel?.type === 'post_sales' || lead.status === 'won';
+      document.getElementById('postsales-box').classList.toggle('hidden', !showPost);
+      document.getElementById('f-deal-value').value = lead.deal_value || 0;
+      document.getElementById('f-ad-budget').value = lead.ad_budget || 0;
+      document.getElementById('f-ops-comm').value = lead.ops_commission || 0;
+      document.getElementById('f-page-slug').value = lead.client_page_slug || '';
+      document.getElementById('f-wa-clicks').value = lead.whatsapp_clicks || 0;
+      document.getElementById('f-renewal-date').value = lead.renewal_alert_date || '';
+
+      // Telefones
+      const pList = document.getElementById('phones-list');
+      pList.innerHTML = '';
+      const phones = Array.isArray(lead.phones) && lead.phones.length ? lead.phones : (lead.primary_phone ? [{ label: 'Principal', number: lead.primary_phone }] : []);
+      if (phones.length === 0) addPhoneRow('Principal', '');
+      else phones.forEach(p => addPhoneRow(p.label, p.number));
+
+      // Decisores
+      const mList = document.getElementById('makers-list');
+      mList.innerHTML = '';
+      const makers = Array.isArray(lead.decision_makers) ? lead.decision_makers : [];
+      makers.forEach(m => addMakerRow(m.name, m.role));
+
+      openModal('lead-modal');
+      await loadCommentsAndActivities(leadId);
+    }
+
+    function addPhoneRow(label = 'Secundário', number = '') {
+      const div = document.createElement('div');
+      div.className = 'flex gap-1.5 items-center phone-row';
+      div.innerHTML = `
+        <input type="text" value="${label}" placeholder="Rótulo" class="w-28 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-300 p-label" />
+        <input type="text" value="${number}" placeholder="91 98888-7777" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white p-number" />
+        <button type="button" onclick="openWhatsAppFromRow(this)" title="Abrir WhatsApp" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-400 font-bold text-xs">Zap</button>
+        <button type="button" onclick="this.parentElement.remove()" class="px-2 py-1.5 text-slate-500 hover:text-red-400 text-xs">✕</button>
+      `;
+      document.getElementById('phones-list').appendChild(div);
+    }
+
+    function openWhatsAppFromRow(btn) {
+      const num = btn.parentElement.querySelector('.p-number').value.replace(/\D/g, '');
+      if (!num) return;
+      window.open(`https://wa.me/${num.startsWith('55') ? num : '55' + num}`, '_blank');
+    }
+
+    function addMakerRow(name = '', role = '') {
+      const div = document.createElement('div');
+      div.className = 'flex gap-1.5 items-center maker-row';
+      div.innerHTML = `
+        <input type="text" value="${name}" placeholder="Nome da pessoa" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white m-name" />
+        <input type="text" value="${role}" placeholder="Cargo (Dono, Gerente)" class="w-36 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 m-role" />
+        <button type="button" onclick="this.parentElement.remove()" class="px-2 py-1.5 text-slate-500 hover:text-red-400 text-xs">✕</button>
+      `;
+      document.getElementById('makers-list').appendChild(div);
+    }
+
+    function openExternalLink(type) {
+      if (type === 'instagram') {
+        let ig = document.getElementById('f-instagram').value.trim();
+        if (!ig) return;
+        if (!ig.startsWith('http')) ig = 'https://instagram.com/' + ig.replace('@', '');
+        window.open(ig, '_blank');
+      } else {
+        const url = document.getElementById('f-maps').value.trim();
+        if (url) window.open(url, '_blank');
+      }
+    }
+
+    async function saveLeadDetails() {
+      const name = document.getElementById('f-name').value.trim();
+      if (!name) return showToast('Informe o nome da empresa.', true);
+
+      const phones = Array.from(document.querySelectorAll('.phone-row')).map(row => ({
+        label: row.querySelector('.p-label').value.trim(),
+        number: row.querySelector('.p-number').value.trim()
+      })).filter(p => p.number);
+
+      const makers = Array.from(document.querySelectorAll('.maker-row')).map(row => ({
+        name: row.querySelector('.m-name').value.trim(),
+        role: row.querySelector('.m-role').value.trim()
+      })).filter(m => m.name);
+
+      const payload = {
+        business_name: name,
+        segment: document.getElementById('f-segment').value.trim(),
+        city: document.getElementById('f-city').value.trim(),
+        neighborhood: document.getElementById('f-neighborhood').value.trim(),
+        instagram: document.getElementById('f-instagram').value.trim(),
+        maps_url: document.getElementById('f-maps').value.trim(),
+        pains_notes: document.getElementById('f-pains').value.trim(),
+        primary_phone: phones[0]?.number || null,
+        phones,
+        decision_makers: makers,
+        deal_value: parseFloat(document.getElementById('f-deal-value').value) || 0,
+        ad_budget: parseFloat(document.getElementById('f-ad-budget').value) || 0,
+        ops_commission: parseFloat(document.getElementById('f-ops-comm').value) || 0,
+        client_page_slug: document.getElementById('f-page-slug').value.trim() || null,
+        whatsapp_clicks: parseInt(document.getElementById('f-wa-clicks').value, 10) || 0,
+        renewal_alert_date: document.getElementById('f-renewal-date').value || null,
+        updated_at: new Date().toISOString()
+      };
+
+      if (currentLeadId) {
+        await sb.from('vf_leads').update(payload).eq('id', currentLeadId);
+        showToast('Card atualizado com sucesso!');
+      } else {
+        const firstStage = stages.find(s => s.funnel_id === activeFunnelId && !s.is_return_stage) || stages.find(s => s.funnel_id === activeFunnelId);
+        const { data } = await sb.from('vf_leads').insert({
+          ...payload,
+          workspace_id: workspaceId,
+          funnel_id: activeFunnelId,
+          stage_id: firstStage.id,
+          origin: 'manual',
+          created_by: currentUser.id
+        }).select().single();
+        currentLeadId = data.id;
+        showToast('Novo lead criado!');
+      }
+
+      await loadAllData();
+      renderKanban();
+    }
+
+    async function loadCommentsAndActivities(leadId) {
+      const [cRes, aRes] = await Promise.all([
+        sb.from('vf_comments').select('*').eq('lead_id', leadId).order('is_pinned', { ascending: false }).order('created_at', { ascending: false }),
+        sb.from('vf_activities').select('*').eq('lead_id', leadId).eq('completed', false).order('due_at')
+      ]);
+
+      const comments = cRes.data || [];
+      document.getElementById('comments-list').innerHTML = comments.length ? comments.map(c => `
+        <div class="p-2.5 rounded-xl border ${c.is_pinned ? 'bg-amber-500/10 border-amber-500/40' : 'bg-slate-900 border-slate-800'} text-xs space-y-1">
+          <div class="flex items-center justify-between text-[10px] text-slate-400">
+            <span>${new Date(c.created_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span>
+            <button onclick="togglePinComment('${c.id}', ${!c.is_pinned})" class="hover:text-amber-400 font-bold">${c.is_pinned ? '📌 Fixado' : 'Fixar'}</button>
+          </div>
+          <p class="text-slate-200 whitespace-pre-line">${c.content}</p>
+        </div>
+      `).join('') : '<p class="text-[11px] text-slate-500">Nenhuma nota registrada ainda.</p>';
+
+      const acts = aRes.data || [];
+      document.getElementById('activities-list').innerHTML = acts.map(a => `
+        <div class="flex items-center justify-between bg-slate-900 border border-slate-800 px-2.5 py-1.5 rounded-lg text-[11px]">
+          <div>
+            <span class="font-semibold text-white">${a.title}</span>
+            <span class="text-slate-400 block text-[10px]">${new Date(a.due_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span>
+          </div>
+          <button onclick="completeActivity('${a.id}')" class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold hover:bg-emerald-500 hover:text-slate-950">✓ Concluir</button>
+        </div>
+      `).join('');
+    }
+
+    async function addComment() {
+      if (!currentLeadId) return showToast('Salve o card primeiro.', true);
+      const input = document.getElementById('new-comment-text');
+      const content = input.value.trim();
+      if (!content) return;
+      input.value = '';
+
+      await sb.from('vf_comments').insert({
+        lead_id: currentLeadId,
+        workspace_id: workspaceId,
+        content,
+        created_by: currentUser.id
+      });
+      await loadCommentsAndActivities(currentLeadId);
+    }
+
+    async function togglePinComment(commentId, pinState) {
+      await sb.from('vf_comments').update({ is_pinned: pinState }).eq('id', commentId);
+      await loadCommentsAndActivities(currentLeadId);
+    }
+
+    async function addActivity() {
+      if (!currentLeadId) return showToast('Salve o card primeiro.', true);
+      const type = document.getElementById('act-type').value;
+      const due = document.getElementById('act-date').value;
+      const title = document.getElementById('act-title').value.trim() || 'Follow-up comercial';
+      if (!due) return showToast('Escolha a data e hora do alerta.', true);
+
+      await sb.from('vf_activities').insert({
+        lead_id: currentLeadId,
+        workspace_id: workspaceId,
+        type,
+        title,
+        due_at: new Date(due).toISOString(),
+        created_by: currentUser.id
+      });
+
+      document.getElementById('act-title').value = '';
+      await loadAllData();
+      await loadCommentsAndActivities(currentLeadId);
+      renderKanban();
+      showToast('⏰ Atividade agendada!');
+    }
+
+    async function completeActivity(actId) {
+      await sb.from('vf_activities').update({ completed: true, completed_at: new Date().toISOString() }).eq('id', actId);
+      await loadAllData();
+      await loadCommentsAndActivities(currentLeadId);
+      renderKanban();
+      showToast('Atividade concluída!');
+    }
+
+    // =========================================================================
+    // GERENCIADOR DE COLUNAS DO FUNIL
+    // =========================================================================
+    function openStageManagerModal() {
+      const list = document.getElementById('stage-manager-list');
+      const fStages = stages.filter(s => s.funnel_id === activeFunnelId);
+      list.innerHTML = fStages.map(s => `
+        <div class="flex items-center justify-between bg-slate-950 border border-slate-800 px-3 py-2 rounded-xl text-xs">
+          <span class="font-semibold text-white">${s.position}. ${s.name}</span>
+          ${s.is_closing_stage || s.is_return_stage ? '<span class="text-[10px] text-slate-500">Sistema</span>' :
+            `<button onclick="deleteStage('${s.id}')" class="text-red-400 hover:underline text-[11px]">Excluir</button>`}
+        </div>
+      `).join('');
+      openModal('stage-modal');
+    }
+
+    async function createNewStage() {
+      const name = document.getElementById('new-stage-name').value.trim();
+      if (!name) return;
+      const fStages = stages.filter(s => s.funnel_id === activeFunnelId);
+      await sb.from('vf_stages').insert({
+        funnel_id: activeFunnelId,
+        name,
+        position: fStages.length + 1
+      });
+      document.getElementById('new-stage-name').value = '';
+      await loadAllData();
+      openStageManagerModal();
+      renderKanban();
+      showToast('Coluna criada!');
+    }
+
+    async function deleteStage(stageId) {
+      const hasLeads = leads.some(l => l.stage_id === stageId);
+      if (hasLeads) return showToast('Mova os cards dessa coluna antes de excluir.', true);
+      await sb.from('vf_stages').delete().eq('id', stageId);
+      await loadAllData();
+      openStageManagerModal();
+      renderKanban();
+    }
+
+    // =========================================================================
+    // DASHBOARD COMERCIAL, GEOGRÁFICO & CAIXA
+    // =========================================================================
+    function populateDashboardFilters() {
+      const cities = [...new Set(leads.map(l => l.city).filter(Boolean))].sort();
+      const segments = [...new Set(leads.map(l => l.segment).filter(Boolean))].sort();
+
+      document.getElementById('dash-city').innerHTML = '<option value="">Todas as Cidades</option>' + cities.map(c => `<option value="${c}">${c}</option>`).join('');
+      document.getElementById('dash-segment').innerHTML = '<option value="">Todos os Segmentos</option>' + segments.map(s => `<option value="${s}">${s}</option>`).join('');
+      updateNeighborhoodFilter();
+    }
+
+    function updateNeighborhoodFilter() {
+      const selectedCity = document.getElementById('dash-city').value;
+      const filtered = selectedCity ? leads.filter(l => l.city === selectedCity) : leads;
+      const neighs = [...new Set(filtered.map(l => l.neighborhood).filter(Boolean))].sort();
+      document.getElementById('dash-neighborhood').innerHTML = '<option value="">Todos os Bairros</option>' + neighs.map(n => `<option value="${n}">${n}</option>`).join('');
+    }
+
+    function renderDashboard() {
+      const period = document.getElementById('dash-period').value;
+      const city = document.getElementById('dash-city').value;
+      const neighborhood = document.getElementById('dash-neighborhood').value;
+      const segment = document.getElementById('dash-segment').value;
+
+      const now = new Date();
+      const filteredLeads = leads.filter(l => {
+        if (city && l.city !== city) return false;
+        if (neighborhood && l.neighborhood !== neighborhood) return false;
+        if (segment && l.segment !== segment) return false;
+        if (period !== 'all') {
+          const created = new Date(l.created_at);
+          const diffDays = (now - created) / (1000 * 60 * 60 * 24);
+          if (period === 'today' && created.toDateString() !== now.toDateString()) return false;
+          if (period === '7d' && diffDays > 7) return false;
+          if (period === '30d' && diffDays > 30) return false;
+        }
+        return true;
+      });
+
+      const prospFunnel = funnels.find(f => f.type === 'prospecting');
+      const postFunnel = funnels.find(f => f.type === 'post_sales');
+
+      const prospLeads = filteredLeads.filter(l => l.funnel_id === prospFunnel?.id);
+      const wonLeads = prospLeads.filter(l => l.status === 'won');
+      const postLeads = filteredLeads.filter(l => l.funnel_id === postFunnel?.id);
+
+      const grossRevenue = postLeads.reduce((acc, l) => acc + (parseFloat(l.deal_value) || 0), 0);
+      const totalAds = postLeads.reduce((acc, l) => acc + (parseFloat(l.ad_budget) || 0), 0);
+      const totalComm = postLeads.reduce((acc, l) => acc + (parseFloat(l.ops_commission) || 0), 0);
+      const netProfit = grossRevenue - totalAds - totalComm;
+      const totalClicks = postLeads.reduce((acc, l) => acc + (parseInt(l.whatsapp_clicks, 10) || 0), 0);
+      const cpl = totalClicks > 0 ? (totalAds / totalClicks).toFixed(2) : '0.00';
+
+      // KPIs Principais
+      document.getElementById('dash-kpis').innerHTML = `
+        <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+          <span class="text-xs text-slate-400">Leads Prospectados</span>
+          <p class="text-2xl font-black text-white mt-1">${prospLeads.length}</p>
+          <span class="text-[11px] text-emerald-400">Meta diária: 30 abordagens/dia</span>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+          <span class="text-xs text-slate-400">Vendas Fechadas</span>
+          <p class="text-2xl font-black text-emerald-400 mt-1">${wonLeads.length}</p>
+          <span class="text-[11px] text-slate-400">Taxa: ${prospLeads.length ? ((wonLeads.length / prospLeads.length) * 100).toFixed(1) : 0}%</span>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+          <span class="text-xs text-slate-400">Faturamento Bruto</span>
+          <p class="text-2xl font-black text-white mt-1">R$ ${grossRevenue.toFixed(2)}</p>
+          <span class="text-[11px] text-amber-400">Verba Meta Ads: R$ ${totalAds.toFixed(2)}</span>
+        </div>
+        <div class="bg-slate-900 border border-emerald-500/30 p-4 rounded-2xl">
+          <span class="text-xs text-emerald-300">Lucro Líquido ClienteNoZap</span>
+          <p class="text-2xl font-black text-emerald-400 mt-1">R$ ${netProfit.toFixed(2)}</p>
+          <span class="text-[11px] text-slate-400">Custo/Clique Zap: R$ ${cpl}</span>
+        </div>
+      `;
+
+      // Barras do Funil de Prospecção
+      const pStages = stages.filter(s => s.funnel_id === prospFunnel?.id);
+      const maxCount = Math.max(...pStages.map(s => prospLeads.filter(l => l.stage_id === s.id).length), 1);
+      document.getElementById('dash-funnel-bars').innerHTML = pStages.map(s => {
+        const count = prospLeads.filter(l => l.stage_id === s.id).length;
+        const pct = Math.round((count / maxCount) * 100);
+        return `
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">${s.name}</span>
+              <span class="font-bold text-white">${count}</span>
+            </div>
+            <div class="w-full h-2 bg-slate-950 rounded-full overflow-hidden">
+              <div class="h-full rounded-full" style="width:${pct}%; background:${s.color || '#10B981'}"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Caixa e Tráfego
+      document.getElementById('dash-finance-box').innerHTML = `
+        <div class="flex justify-between py-1.5 border-b border-slate-800"><span class="text-slate-400">Clientes Ativos no Pós-Venda:</span><b class="text-white">${postLeads.length}</b></div>
+        <div class="flex justify-between py-1.5 border-b border-slate-800"><span class="text-slate-400">Cliques Entregues no WhatsApp:</span><b class="text-emerald-400">${totalClicks} cliques</b></div>
+        <div class="flex justify-between py-1.5 border-b border-slate-800"><span class="text-slate-400">Comissão Triagem (Agenda na Mão):</span><b class="text-white">R$ ${totalComm.toFixed(2)}</b></div>
+        <div class="flex justify-between py-1.5"><span class="text-slate-400">Custo Médio por Contato (CPL):</span><b class="text-amber-400">R$ ${cpl}</b></div>
+      `;
+
+      // Retornos e Perdas
+      const scheduled = filteredLeads.filter(l => l.status === 'scheduled_return');
+      const lost = filteredLeads.filter(l => l.status === 'lost');
+      document.getElementById('dash-loss-box').innerHTML = `
+        <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex justify-between items-center">
+          <span class="text-amber-300 font-semibold">⏳ Leads na Fila de Retorno:</span>
+          <span class="text-base font-black text-amber-400">${scheduled.length}</span>
+        </div>
+        <div class="p-3 rounded-xl bg-red-500/10 border border-red-500/30 flex justify-between items-center">
+          <span class="text-red-300 font-semibold">🔴 Leads Perdidos / Descartados:</span>
+          <span class="text-base font-black text-red-400">${lost.length}</span>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // UTILITÁRIOS DE UI
+    // =========================================================================
+    function openModal(id) {
+      const el = document.getElementById(id);
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    function showToast(msg, isError = false) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.className = `fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-2xl text-sm font-medium border ${
+        isError ? 'bg-red-950 border-red-500 text-red-200' : 'bg-slate-800 border-emerald-500/50 text-white'
+      }`;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 4000);
+    }
+  </script>
+</body>
+</html>
