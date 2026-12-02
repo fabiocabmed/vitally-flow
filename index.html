@@ -15,6 +15,8 @@
     ::-webkit-scrollbar-thumb:hover { background: #475569; }
     .kanban-col { min-width: 300px; max-width: 300px; }
     .card-drag-over { border: 2px dashed #10B981 !important; background-color: rgba(16, 185, 129, 0.08) !important; }
+    #kanban-board { cursor: grab; }
+    #kanban-board.is-panning { cursor: grabbing; user-select: none; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -421,6 +423,8 @@
     let filterOnlyDue = false;
 
     window.addEventListener('DOMContentLoaded', async () => {
+      initBoardPanning();
+
       const savedUrl = localStorage.getItem('vf_sb_url') || 'https://rabwcytgbvblvrqhsppa.supabase.co';
       const savedKey = localStorage.getItem('vf_sb_key') || '';
       document.getElementById('sb-url').value = savedUrl;
@@ -435,6 +439,47 @@
         }
       }
     });
+
+    // Arrastar quadro Kanban com o mouse (Grab-to-Scroll) + Roda do mouse
+    function initBoardPanning() {
+      const board = document.getElementById('kanban-board');
+      let isDown = false;
+      let startX = 0;
+      let scrollLeft = 0;
+
+      board.addEventListener('mousedown', (e) => {
+        if (e.target.closest('[draggable="true"], button, a, input, select, textarea')) return;
+        isDown = true;
+        board.classList.add('is-panning');
+        startX = e.pageX - board.offsetLeft;
+        scrollLeft = board.scrollLeft;
+      });
+
+      board.addEventListener('mouseleave', () => {
+        isDown = false;
+        board.classList.remove('is-panning');
+      });
+
+      board.addEventListener('mouseup', () => {
+        isDown = false;
+        board.classList.remove('is-panning');
+      });
+
+      board.addEventListener('mousemove', (e) => {
+        if (!isDown) return;
+        e.preventDefault();
+        const x = e.pageX - board.offsetLeft;
+        const walk = (x - startX) * 1.4;
+        board.scrollLeft = scrollLeft - walk;
+      });
+
+      board.addEventListener('wheel', (e) => {
+        if (e.deltaY !== 0 && !e.target.closest('.overflow-y-auto')) {
+          e.preventDefault();
+          board.scrollLeft += e.deltaY;
+        }
+      }, { passive: false });
+    }
 
     function toggleConfigBox() {
       document.getElementById('config-fields').classList.toggle('hidden');
@@ -481,7 +526,6 @@
       document.getElementById('auth-screen').classList.add('hidden');
       document.getElementById('app-screen').classList.remove('hidden');
 
-      // Busca Workspace
       const { data: wsData, error } = await sb.from('vf_workspaces').select('*').limit(1).single();
       if (error || !wsData) {
         return showToast('Workspace não encontrado. Verifique se o SQL foi rodado no Supabase.', true);
@@ -604,7 +648,6 @@
       const query = document.getElementById('search-leads').value.toLowerCase().trim();
       const funnelStages = stages.filter(s => s.funnel_id === activeFunnelId);
 
-      // Atualiza contador de alertas Hoje/Atrasados
       const allDueCount = leads.filter(l => l.funnel_id === activeFunnelId && l.status !== 'lost' && l.status !== 'scheduled_return')
         .filter(l => ['overdue', 'today'].includes(getLeadActivityStatus(l.id).code)).length;
       document.getElementById('due-badge').textContent = allDueCount;
@@ -743,7 +786,6 @@
         const alertDate = new Date();
         alertDate.setDate(today.getDate() + (plan ? plan.alert_day : 12));
 
-        // 1. Mantém o card original como GANHO na última coluna de Prospecção
         await sb.from('vf_leads').update({
           status: 'won',
           stage_id: closingStage ? closingStage.id : lead.stage_id,
@@ -753,7 +795,6 @@
           ops_commission: plan?.ops_commission || 0
         }).eq('id', lead.id);
 
-        // 2. Cria cópia exata na 1ª coluna do Funil Pós-Venda
         const postFunnel = funnels.find(f => f.type === 'post_sales');
         const firstPostStage = stages.find(s => s.funnel_id === postFunnel?.id);
         if (postFunnel && firstPostStage) {
@@ -853,7 +894,6 @@
       document.getElementById('f-maps').value = lead.maps_url || '';
       document.getElementById('f-pains').value = lead.pains_notes || '';
 
-      // Pós-venda / Financeiro
       const showPost = funnel?.type === 'post_sales' || lead.status === 'won';
       document.getElementById('postsales-box').classList.toggle('hidden', !showPost);
       document.getElementById('f-deal-value').value = lead.deal_value || 0;
@@ -863,14 +903,12 @@
       document.getElementById('f-wa-clicks').value = lead.whatsapp_clicks || 0;
       document.getElementById('f-renewal-date').value = lead.renewal_alert_date || '';
 
-      // Telefones
       const pList = document.getElementById('phones-list');
       pList.innerHTML = '';
       const phones = Array.isArray(lead.phones) && lead.phones.length ? lead.phones : (lead.primary_phone ? [{ label: 'Principal', number: lead.primary_phone }] : []);
       if (phones.length === 0) addPhoneRow('Principal', '');
       else phones.forEach(p => addPhoneRow(p.label, p.number));
 
-      // Decisores
       const mList = document.getElementById('makers-list');
       mList.innerHTML = '';
       const makers = Array.isArray(lead.decision_makers) ? lead.decision_makers : [];
@@ -1152,7 +1190,6 @@
       const totalClicks = postLeads.reduce((acc, l) => acc + (parseInt(l.whatsapp_clicks, 10) || 0), 0);
       const cpl = totalClicks > 0 ? (totalAds / totalClicks).toFixed(2) : '0.00';
 
-      // KPIs Principais
       document.getElementById('dash-kpis').innerHTML = `
         <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
           <span class="text-xs text-slate-400">Leads Prospectados</span>
@@ -1176,7 +1213,6 @@
         </div>
       `;
 
-      // Barras do Funil de Prospecção
       const pStages = stages.filter(s => s.funnel_id === prospFunnel?.id);
       const maxCount = Math.max(...pStages.map(s => prospLeads.filter(l => l.stage_id === s.id).length), 1);
       document.getElementById('dash-funnel-bars').innerHTML = pStages.map(s => {
@@ -1195,7 +1231,6 @@
         `;
       }).join('');
 
-      // Caixa e Tráfego
       document.getElementById('dash-finance-box').innerHTML = `
         <div class="flex justify-between py-1.5 border-b border-slate-800"><span class="text-slate-400">Clientes Ativos no Pós-Venda:</span><b class="text-white">${postLeads.length}</b></div>
         <div class="flex justify-between py-1.5 border-b border-slate-800"><span class="text-slate-400">Cliques Entregues no WhatsApp:</span><b class="text-emerald-400">${totalClicks} cliques</b></div>
@@ -1203,7 +1238,6 @@
         <div class="flex justify-between py-1.5"><span class="text-slate-400">Custo Médio por Contato (CPL):</span><b class="text-amber-400">R$ ${cpl}</b></div>
       `;
 
-      // Retornos e Perdas
       const scheduled = filteredLeads.filter(l => l.status === 'scheduled_return');
       const lost = filteredLeads.filter(l => l.status === 'lost');
       document.getElementById('dash-loss-box').innerHTML = `
