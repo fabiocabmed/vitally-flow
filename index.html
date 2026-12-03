@@ -15,6 +15,8 @@
     ::-webkit-scrollbar-thumb:hover { background: #475569; }
     .kanban-col { min-width: 300px; max-width: 300px; }
     .card-drag-over { border: 2px dashed #10B981 !important; background-color: rgba(16, 185, 129, 0.08) !important; }
+    .lead-card { cursor: grab; user-select: none; }
+    .lead-card:active { cursor: grabbing; }
     #kanban-board { cursor: grab; }
     #kanban-board.is-panning { cursor: grabbing; user-select: none; }
   </style>
@@ -365,9 +367,6 @@
   </div>
 
   <script>
-    // =========================================================================
-    // CONFIGURAÇÃO SUPABASE (COLE SUA ANON PUBLIC KEY ABAIXO)
-    // =========================================================================
     const SUPABASE_URL = 'https://rabwcytgbvblvrqhsppa.supabase.co';
     const SUPABASE_ANON_KEY = 'COLE_SUA_ANON_KEY_AQUI';
 
@@ -384,6 +383,8 @@
     let closingLeadId = null;
     let selectedOutcome = 'won';
     let filterOnlyDue = false;
+    let draggedLeadId = null;
+    let isCardDragging = false;
 
     window.addEventListener('DOMContentLoaded', async () => {
       initBoardPanning();
@@ -411,7 +412,8 @@
       let scrollLeft = 0;
 
       board.addEventListener('mousedown', (e) => {
-        if (e.target.closest('[draggable="true"], button, a, input, select, textarea')) return;
+        if (isCardDragging) return;
+        if (e.target.closest('.lead-card, button, a, input, select, textarea')) return;
         isDown = true;
         board.classList.add('is-panning');
         startX = e.pageX - board.offsetLeft;
@@ -429,7 +431,7 @@
       });
 
       board.addEventListener('mousemove', (e) => {
-        if (!isDown) return;
+        if (!isDown || isCardDragging) return;
         e.preventDefault();
         const x = e.pageX - board.offsetLeft;
         const walk = (x - startX) * 1.4;
@@ -578,6 +580,10 @@
       return { code: 'future', color: 'bg-emerald-500', label: 'Agendado' };
     }
 
+    function cleanDisplayName(name) {
+      return (name || '').replace(/\s*[•·-]\s*Link acessado$/i, '').trim();
+    }
+
     function renderKanban() {
       const board = document.getElementById('kanban-board');
       const query = document.getElementById('search-leads').value.toLowerCase().trim();
@@ -610,9 +616,9 @@
 
         return `
           <div class="kanban-col bg-slate-900/90 border border-slate-800 rounded-2xl p-3 flex flex-col max-h-[calc(100vh-200px)]"
-               ondragover="event.preventDefault(); this.classList.add('card-drag-over')"
-               ondragleave="this.classList.remove('card-drag-over')"
-               ondrop="handleDrop(event, '${stage.id}', ${stage.is_closing_stage})">
+               ondragover="handleDragOver(event)"
+               ondragleave="handleDragLeave(event)"
+               ondrop="handleDrop(event, '${stage.id}', ${Boolean(stage.is_closing_stage)})">
             <div class="flex items-center justify-between mb-3 px-1">
               <div class="flex items-center gap-2">
                 <span class="w-2.5 h-2.5 rounded-full" style="background:${stage.color || '#10B981'}"></span>
@@ -633,13 +639,16 @@
       const act = getLeadActivityStatus(lead.id);
       const cleanPhone = (lead.primary_phone || '').replace(/\D/g, '');
       const waLink = cleanPhone ? `https://wa.me/${cleanPhone.startsWith('55') ? cleanPhone : '55' + cleanPhone}` : null;
+      const displayName = cleanDisplayName(lead.business_name);
 
       return `
-        <div draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${lead.id}')"
-             onclick="openLeadModal('${lead.id}')"
-             class="bg-slate-950 hover:bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-xl p-3 cursor-pointer transition shadow-sm space-y-2">
+        <div draggable="true"
+             ondragstart="handleCardDragStart(event, '${lead.id}')"
+             ondragend="handleCardDragEnd()"
+             onclick="if(!isCardDragging) openLeadModal('${lead.id}')"
+             class="lead-card bg-slate-950 hover:bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-xl p-3 transition shadow-sm space-y-2">
           <div class="flex items-start justify-between gap-2">
-            <h5 class="text-xs font-bold text-white leading-snug">${lead.business_name}</h5>
+            <h5 class="text-xs font-bold text-white leading-snug">${displayName}</h5>
             <span title="${act.label}" class="w-2.5 h-2.5 rounded-full shrink-0 mt-0.5 ${act.color}"></span>
           </div>
 
@@ -658,28 +667,81 @@
 
           <div class="flex items-center justify-between pt-1 border-t border-slate-900 text-[11px]">
             <span class="text-slate-400 truncate max-w-[140px]">${lead.primary_phone || 'Sem telefone'}</span>
-            ${waLink ? `<a href="${waLink}" target="_blank" onclick="event.stopPropagation()" class="px-2 py-0.5 rounded-md bg-emerald-500/20 hover:bg-emerald-500 text-emerald-400 hover:text-slate-950 font-bold transition">Zap ↗</a>` : ''}
+            ${waLink ? `<a href="${waLink}" target="_blank" draggable="false" onclick="event.stopPropagation()" class="px-2 py-0.5 rounded-md bg-emerald-500/20 hover:bg-emerald-500 text-emerald-400 hover:text-slate-950 font-bold transition">Zap ↗</a>` : ''}
           </div>
         </div>
       `;
     }
 
+    // =========================================================================
+    // DRAG & DROP BLINDADO ENTRE COLUNAS
+    // =========================================================================
+    function handleCardDragStart(e, leadId) {
+      draggedLeadId = leadId;
+      isCardDragging = true;
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', leadId);
+      }
+    }
+
+    function handleCardDragEnd() {
+      document.querySelectorAll('.kanban-col.card-drag-over').forEach(col => col.classList.remove('card-drag-over'));
+      setTimeout(() => {
+        isCardDragging = false;
+        draggedLeadId = null;
+      }, 60);
+    }
+
+    function handleDragOver(e) {
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      const col = e.currentTarget.closest('.kanban-col');
+      if (col) col.classList.add('card-drag-over');
+    }
+
+    function handleDragLeave(e) {
+      const col = e.currentTarget.closest('.kanban-col');
+      if (col && !col.contains(e.relatedTarget)) {
+        col.classList.remove('card-drag-over');
+      }
+    }
+
     async function handleDrop(e, targetStageId, isClosingStage) {
       e.preventDefault();
-      e.currentTarget.classList.remove('card-drag-over');
-      const leadId = e.dataTransfer.getData('text/plain');
-      if (!leadId) return;
+      e.stopPropagation();
+      const col = e.currentTarget.closest('.kanban-col');
+      if (col) col.classList.remove('card-drag-over');
 
-      await sb.from('vf_leads').update({ stage_id: targetStageId, updated_at: new Date().toISOString() }).eq('id', leadId);
+      const leadId = (e.dataTransfer && e.dataTransfer.getData('text/plain')) || draggedLeadId;
+      draggedLeadId = null;
+      setTimeout(() => { isCardDragging = false; }, 60);
+
+      if (!leadId || !targetStageId) return;
+
       const lead = leads.find(l => l.id === leadId);
+      const previousStageId = lead?.stage_id;
       if (lead) lead.stage_id = targetStageId;
       renderKanban();
+
+      const { error } = await sb.from('vf_leads')
+        .update({ stage_id: targetStageId, updated_at: new Date().toISOString() })
+        .eq('id', leadId);
+
+      if (error) {
+        if (lead && previousStageId) lead.stage_id = previousStageId;
+        renderKanban();
+        return showToast('Erro ao mover card: ' + error.message, true);
+      }
 
       if (isClosingStage) {
         openClosingModal(leadId);
       }
     }
 
+    // =========================================================================
+    // MODAL DE ENCERRAMENTO (GANHO / SEM TIMING / PERDIDO)
+    // =========================================================================
     function openClosingModal(leadId) {
       closingLeadId = leadId;
       const planSelect = document.getElementById('close-plan-select');
@@ -810,9 +872,9 @@
       const stage = stages.find(s => s.id === lead.stage_id);
       const funnel = funnels.find(f => f.id === lead.funnel_id);
 
-      document.getElementById('modal-lead-title').textContent = lead.business_name;
+      document.getElementById('modal-lead-title').textContent = cleanDisplayName(lead.business_name);
       document.getElementById('modal-stage-badge').textContent = `${funnel?.name || ''} • ${stage?.name || ''}`;
-      document.getElementById('f-name').value = lead.business_name || '';
+      document.getElementById('f-name').value = cleanDisplayName(lead.business_name) || '';
       document.getElementById('f-segment').value = lead.segment || '';
       document.getElementById('f-city').value = lead.city || '';
       document.getElementById('f-neighborhood').value = lead.neighborhood || '';
