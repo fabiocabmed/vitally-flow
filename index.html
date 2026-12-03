@@ -405,6 +405,15 @@
       }
     });
 
+    function deduplicateById(items) {
+      const seen = new Set();
+      return (items || []).filter(item => {
+        if (!item?.id || seen.has(item.id)) return false;
+        seen.add(item.id);
+        return true;
+      });
+    }
+
     function initBoardPanning() {
       const board = document.getElementById('kanban-board');
       let isDown = false;
@@ -494,11 +503,11 @@
         sb.from('vf_activities').select('*').eq('workspace_id', workspaceId).eq('completed', false)
       ]);
 
-      funnels = fRes.data || [];
-      stages = sRes.data || [];
-      plans = pRes.data || [];
-      leads = lRes.data || [];
-      activities = aRes.data || [];
+      funnels = deduplicateById(fRes.data);
+      stages = deduplicateById(sRes.data);
+      plans = deduplicateById(pRes.data);
+      leads = deduplicateById(lRes.data);
+      activities = deduplicateById(aRes.data);
 
       if (!activeFunnelId && funnels.length > 0) {
         activeFunnelId = funnels[0].id;
@@ -674,7 +683,7 @@
     }
 
     // =========================================================================
-    // DRAG & DROP BLINDADO ENTRE COLUNAS
+    // DRAG & DROP BLINDADO ENTRE COLUNAS COM CONFIRMAÇÃO NO SUPABASE
     // =========================================================================
     function handleCardDragStart(e, leadId) {
       draggedLeadId = leadId;
@@ -721,17 +730,23 @@
 
       const lead = leads.find(l => l.id === leadId);
       const previousStageId = lead?.stage_id;
-      if (lead) lead.stage_id = targetStageId;
+      if (!lead || previousStageId === targetStageId) return;
+
+      lead.stage_id = targetStageId;
       renderKanban();
 
-      const { error } = await sb.from('vf_leads')
+      const { data: updatedRows, error } = await sb.from('vf_leads')
         .update({ stage_id: targetStageId, updated_at: new Date().toISOString() })
-        .eq('id', leadId);
+        .eq('id', leadId)
+        .select('id, stage_id');
 
-      if (error) {
-        if (lead && previousStageId) lead.stage_id = previousStageId;
+      if (error || !updatedRows || updatedRows.length === 0) {
+        lead.stage_id = previousStageId;
         renderKanban();
-        return showToast('Erro ao mover card: ' + error.message, true);
+        return showToast(
+          'Não foi possível salvar a mudança de coluna no banco: ' + (error?.message || 'permissão RLS ou registro não encontrado.'),
+          true
+        );
       }
 
       if (isClosingStage) {
