@@ -788,17 +788,19 @@
       if (selectedOutcome === 'won') {
         const plan = plans.find(p => p.id === document.getElementById('close-plan-select').value);
         const closingStage = stages.find(s => s.funnel_id === lead.funnel_id && s.is_closing_stage);
+        const ganhoStage = stages.find(s => s.funnel_id === lead.funnel_id && String(s.name || '').trim().toLowerCase() === 'ganho');
         const today = new Date();
         const alertDate = new Date();
         alertDate.setDate(today.getDate() + (plan ? plan.alert_day : 12));
 
         await sb.from('vf_leads').update({
           status: 'won',
-          stage_id: closingStage ? closingStage.id : lead.stage_id,
+          stage_id: ganhoStage ? ganhoStage.id : (closingStage ? closingStage.id : lead.stage_id),
           plan_id: plan?.id || null,
           deal_value: plan?.price || 0,
           ad_budget: plan?.ad_budget || 0,
-          ops_commission: plan?.ops_commission || 0
+          ops_commission: plan?.ops_commission || 0,
+          updated_at: today.toISOString()
         }).eq('id', lead.id);
 
         const postFunnel = funnels.find(f => f.type === 'post_sales');
@@ -843,7 +845,8 @@
         await sb.from('vf_leads').update({
           status: 'scheduled_return',
           lost_reason: reason,
-          return_date: retDate.toISOString().split('T')[0]
+          return_date: retDate.toISOString().split('T')[0],
+          updated_at: new Date().toISOString()
         }).eq('id', lead.id);
 
         showToast(`⏳ Agendado! O lead voltará sozinho em ${days} dias.`);
@@ -853,7 +856,8 @@
         const reason = document.getElementById('close-lost-reason').value;
         await sb.from('vf_leads').update({
           status: 'lost',
-          lost_reason: reason
+          lost_reason: reason,
+          updated_at: new Date().toISOString()
         }).eq('id', lead.id);
         showToast('Lead marcado como perdido e arquivado.');
       }
