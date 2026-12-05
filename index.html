@@ -308,7 +308,7 @@
       </div>
 
       <div id="close-won-fields" class="space-y-3">
-        <p class="text-xs text-slate-400">O card permanece em <b>Fechado</b> e uma cópia exata vai direto para o funil de <b>Pós-Venda & Entrega</b>.</p>
+        <p class="text-xs text-slate-400">O card vai para a coluna <b>Ganho</b> e uma cópia exata vai direto para o funil de <b>Pós-Venda & Entrega</b>.</p>
         <div>
           <label class="block text-xs text-slate-300 mb-1">Plano Fechado</label>
           <select id="close-plan-select" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></select>
@@ -320,7 +320,7 @@
         <div>
           <label class="block text-xs text-slate-300 mb-1">Retornar em:</label>
           <select id="close-return-days" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
-            <option value="15">Daqui a 15 dias</option>
+            <option value="10">Daqui a 10 dias</option>
             <option value="30" selected>Daqui a 30 dias (1 mês)</option>
             <option value="60">Daqui a 60 dias (2 meses)</option>
             <option value="90">Daqui a 90 dias (3 meses)</option>
@@ -385,6 +385,7 @@
     let filterOnlyDue = false;
     let draggedLeadId = null;
     let isCardDragging = false;
+    let dragMouseX = null;
 
     window.addEventListener('DOMContentLoaded', async () => {
       initBoardPanning();
@@ -627,7 +628,7 @@
           <div class="kanban-col bg-slate-900/90 border border-slate-800 rounded-2xl p-3 flex flex-col max-h-[calc(100vh-200px)]"
                ondragover="handleDragOver(event)"
                ondragleave="handleDragLeave(event)"
-               ondrop="handleDrop(event, '${stage.id}', ${Boolean(stage.is_closing_stage)})">
+               ondrop="handleDrop(event, '${stage.id}', ${Boolean(stage.is_closing_stage)}, ${String(stage.name || '').trim().toLowerCase() === 'ganho'})">
             <div class="flex items-center justify-between mb-3 px-1">
               <div class="flex items-center gap-2">
                 <span class="w-2.5 h-2.5 rounded-full" style="background:${stage.color || '#10B981'}"></span>
@@ -688,6 +689,8 @@
     function handleCardDragStart(e, leadId) {
       draggedLeadId = leadId;
       isCardDragging = true;
+      dragMouseX = e.clientX;
+      startBoardAutoScroll();
       if (e.dataTransfer) {
         e.dataTransfer.effectAllowed = 'move';
         e.dataTransfer.setData('text/plain', leadId);
@@ -695,6 +698,7 @@
     }
 
     function handleCardDragEnd() {
+      dragMouseX = null;
       document.querySelectorAll('.kanban-col.card-drag-over').forEach(col => col.classList.remove('card-drag-over'));
       setTimeout(() => {
         isCardDragging = false;
@@ -702,8 +706,24 @@
       }, 60);
     }
 
+    // Rola o quadro sozinho para o lado enquanto o card é arrastado
+    // até a borda da tela (para alcançar Fechado/Ganho sem soltar o card).
+    function startBoardAutoScroll() {
+      const board = document.getElementById('kanban-board');
+      if (!board) return;
+      const step = () => {
+        if (!isCardDragging || dragMouseX === null) return;
+        const rect = board.getBoundingClientRect();
+        if (dragMouseX > rect.right - 70) board.scrollLeft += 16;
+        else if (dragMouseX < rect.left + 70) board.scrollLeft -= 16;
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+
     function handleDragOver(e) {
       e.preventDefault();
+      dragMouseX = e.clientX;
       if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
       const col = e.currentTarget.closest('.kanban-col');
       if (col) col.classList.add('card-drag-over');
@@ -716,7 +736,7 @@
       }
     }
 
-    async function handleDrop(e, targetStageId, isClosingStage) {
+    async function handleDrop(e, targetStageId, isClosingStage, isGanhoStage) {
       e.preventDefault();
       e.stopPropagation();
       const col = e.currentTarget.closest('.kanban-col');
@@ -749,7 +769,7 @@
         );
       }
 
-      if (isClosingStage) {
+      if (isClosingStage || isGanhoStage) {
         openClosingModal(leadId);
       }
     }
@@ -791,7 +811,7 @@
         const ganhoStage = stages.find(s => s.funnel_id === lead.funnel_id && String(s.name || '').trim().toLowerCase() === 'ganho');
         const today = new Date();
         const alertDate = new Date();
-        alertDate.setDate(today.getDate() + (plan ? plan.alert_day : 12));
+        alertDate.setDate(today.getDate() + (plan?.alert_day || 12));
 
         await sb.from('vf_leads').update({
           status: 'won',
@@ -806,7 +826,8 @@
         const postFunnel = funnels.find(f => f.type === 'post_sales');
         const firstPostStage = stages.find(s => s.funnel_id === postFunnel?.id);
         if (postFunnel && firstPostStage) {
-          await sb.from('vf_leads').insert({
+          try {
+            await sb.from('vf_leads').insert({
             workspace_id: workspaceId,
             funnel_id: postFunnel.id,
             stage_id: firstPostStage.id,
@@ -830,8 +851,11 @@
             ops_commission: plan?.ops_commission || 0,
             cycle_start_date: today.toISOString().split('T')[0],
             renewal_alert_date: alertDate.toISOString().split('T')[0],
-            created_by: currentUser.id
-          });
+            created_by: currentUser?.id || null
+            });
+          } catch (copyErr) {
+            showToast('Ganho salvo, mas a cópia do pós-venda falhou: ' + (copyErr?.message || copyErr), true);
+          }
         }
         showToast('🎉 Negócio Ganho! Card clonado para o Pós-Venda.');
       }
@@ -854,8 +878,10 @@
 
       if (selectedOutcome === 'lost') {
         const reason = document.getElementById('close-lost-reason').value;
+        const perdidoStage = stages.find(s => s.funnel_id === lead.funnel_id && String(s.name || '').trim().toLowerCase() === 'perdido');
         await sb.from('vf_leads').update({
           status: 'lost',
+          stage_id: perdidoStage ? perdidoStage.id : lead.stage_id,
           lost_reason: reason,
           updated_at: new Date().toISOString()
         }).eq('id', lead.id);
