@@ -316,7 +316,7 @@
       </div>
 
       <div id="close-return-fields" class="hidden space-y-3">
-        <p class="text-xs text-slate-400">O lead sairá da frente hoje e voltará sozinho para a coluna <b>Retorno de Lead</b> na data escolhida.</p>
+        <p class="text-xs text-slate-400">O lead sairá da frente hoje, ficará visível na coluna <b>Perdido</b> aguardando, e voltará sozinho para a coluna <b>Retorno de Lead</b> na data escolhida.</p>
         <div>
           <label class="block text-xs text-slate-300 mb-1">Retornar em:</label>
           <select id="close-return-days" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
@@ -604,12 +604,15 @@
       document.getElementById('due-badge').textContent = allDueCount;
 
       board.innerHTML = funnelStages.map(stage => {
-        let stageLeads = leads.filter(l =>
-          l.funnel_id === activeFunnelId &&
-          l.stage_id === stage.id &&
-          l.status !== 'lost' &&
-          l.status !== 'scheduled_return'
-        );
+        const isPerdidoCol = String(stage.name || '').trim().toLowerCase() === 'perdido';
+        let stageLeads = leads.filter(l => {
+          if (l.funnel_id !== activeFunnelId || l.status === 'lost') return false;
+          // Quem está aguardando retorno fica visível na coluna Perdido
+          // (com a data de volta no card) até a data chegar, quando volta
+          // sozinho para o Retorno de Lead. Nas outras colunas, some.
+          if (l.status === 'scheduled_return') return isPerdidoCol;
+          return l.stage_id === stage.id;
+        });
 
         if (query) {
           stageLeads = stageLeads.filter(l =>
@@ -628,7 +631,7 @@
           <div class="kanban-col bg-slate-900/90 border border-slate-800 rounded-2xl p-3 flex flex-col max-h-[calc(100vh-200px)]"
                ondragover="handleDragOver(event)"
                ondragleave="handleDragLeave(event)"
-               ondrop="handleDrop(event, '${stage.id}', ${Boolean(stage.is_closing_stage)}, ${String(stage.name || '').trim().toLowerCase() === 'ganho'})">
+               ondrop="handleDrop(event, '${stage.id}', ${Boolean(stage.is_closing_stage)}, ${String(stage.name || '').trim().toLowerCase() === 'ganho'}, ${String(stage.name || '').trim().toLowerCase() === 'perdido'})">
             <div class="flex items-center justify-between mb-3 px-1">
               <div class="flex items-center gap-2">
                 <span class="w-2.5 h-2.5 rounded-full" style="background:${stage.color || '#10B981'}"></span>
@@ -666,6 +669,7 @@
             ${lead.segment ? `<span class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">${lead.segment}</span>` : ''}
             ${lead.neighborhood || lead.city ? `<span class="px-2 py-0.5 rounded-md bg-slate-800/70 text-slate-400">📍 ${[lead.neighborhood, lead.city].filter(Boolean).join(' • ')}</span>` : ''}
             ${lead.status === 'won' ? `<span class="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 font-bold">GANHO R$ ${lead.deal_value || 0}</span>` : ''}
+            ${lead.status === 'scheduled_return' && lead.return_date ? `<span class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 font-bold">⏳ Volta em ${String(lead.return_date).slice(8, 10)}/${String(lead.return_date).slice(5, 7)}</span>` : ''}
           </div>
 
           ${lead.deal_value && funnels.find(f=>f.id===lead.funnel_id)?.type === 'post_sales' ? `
@@ -736,7 +740,7 @@
       }
     }
 
-    async function handleDrop(e, targetStageId, isClosingStage, isGanhoStage) {
+    async function handleDrop(e, targetStageId, isClosingStage, isGanhoStage, isPerdidoStage) {
       e.preventDefault();
       e.stopPropagation();
       const col = e.currentTarget.closest('.kanban-col');
@@ -770,20 +774,22 @@
       }
 
       if (isClosingStage || isGanhoStage) {
-        openClosingModal(leadId);
+        openClosingModal(leadId, 'won');
+      } else if (isPerdidoStage) {
+        openClosingModal(leadId, 'lost');
       }
     }
 
     // =========================================================================
     // MODAL DE ENCERRAMENTO (GANHO / SEM TIMING / PERDIDO)
     // =========================================================================
-    function openClosingModal(leadId) {
+    function openClosingModal(leadId, defaultOutcome) {
       closingLeadId = leadId;
       const planSelect = document.getElementById('close-plan-select');
       planSelect.innerHTML = plans.map(p =>
         `<option value="${p.id}">${p.name} — R$ ${p.price} (${p.cycle_days} dias)</option>`
       ).join('');
-      selectCloseOutcome('won');
+      selectCloseOutcome(defaultOutcome || 'won');
       openModal('closing-modal');
     }
 
@@ -865,9 +871,11 @@
         const reason = document.getElementById('close-return-reason').value.trim() || 'Sem timing no momento';
         const retDate = new Date();
         retDate.setDate(retDate.getDate() + days);
+        const perdidoStage = stages.find(s => s.funnel_id === lead.funnel_id && String(s.name || '').trim().toLowerCase() === 'perdido');
 
         await sb.from('vf_leads').update({
           status: 'scheduled_return',
+          stage_id: perdidoStage ? perdidoStage.id : lead.stage_id,
           lost_reason: reason,
           return_date: retDate.toISOString().split('T')[0],
           updated_at: new Date().toISOString()
