@@ -189,6 +189,18 @@
             </div>
             <p class="text-[11px] text-amber-200/60">Excluir o cadastro novo só limpa este aviso — o cadastro continua no painel do CNZ e precisa ser excluído lá. Excluir o lead antigo ou mesclar já resolve dos dois lados.</p>
           </div>
+          <!-- Prévia da página (06/12/2026): o Jack monta a prévia
+               deste lead com os dados reais dele. O Fábio revisa
+               antes de mostrar. Pedido vira linha em jack_pedidos. -->
+          <div id="previa-box" class="bg-violet-950/60 border border-violet-500/40 rounded-xl p-4 space-y-2">
+            <p class="text-xs font-bold text-violet-300">✨ Prévia da página — feita pelo Jack</p>
+            <p class="text-xs text-violet-100/80">O Jack monta uma prévia da página deste lead com os dados reais dele. Você revisa antes de mostrar.</p>
+            <div class="flex flex-wrap gap-2">
+              <button id="btn-pedir-previa-vf" type="button" onclick="pedirPreviaJackVF()" class="px-3 py-2 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-bold text-xs">Pedir prévia ao Jack</button>
+              <a id="btn-ver-previa-vf" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">Ver prévia</a>
+            </div>
+            <p id="previa-status-vf" class="text-[11px] text-violet-200/60"></p>
+          </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-[11px] text-slate-400 mb-1">Nome da Empresa / Profissional *</label>
@@ -975,6 +987,7 @@
 
       openModal('lead-modal');
       mostrarCaixaDuplicadoVF(lead);
+      atualizarBotaoPreviaVF(lead);
       await loadCommentsAndActivities(leadId);
     }
 
@@ -1046,6 +1059,62 @@
       closeModal('lead-modal');
       await loadAllData();
       renderKanban();
+    }
+
+    /* =================================================================
+       PEDIR PRÉVIA AO JACK (06/12/2026) — a prévia é feita pelo Jack
+       (não é geração automática do sistema): ele pega os dados reais
+       do lead e escreve sob medida, marcando o que é exemplo. O pedido
+       vira linha em jack_pedidos; o vigia (cnz-flow-watch) acorda o
+       Jack; quando fica pronto, o botão vira "Ver prévia". O Fábio
+       revisa antes de mostrar. Tabela criada pelo SQL
+       criar-tabela-jack-pedidos.sql — se ainda não foi rodado, o
+       pedido falha e o botão volta ao estado padrão.
+       ================================================================= */
+    async function pedirPreviaJackVF() {
+      const lead = leads.find(l => l.id === currentLeadId);
+      if (!lead) return;
+      const btn = document.getElementById('btn-pedir-previa-vf');
+      if (btn) { btn.disabled = true; btn.textContent = 'Enviando...'; }
+      try {
+        const { error } = await sb.from('jack_pedidos')
+          .insert({ tipo: 'previa', lead_id: lead.id })
+          .select('id').single();
+        if (error) throw error;
+        if (btn) btn.textContent = 'Pedido enviado ao Jack ✓';
+        document.getElementById('previa-status-vf').textContent = 'Pedido enviado — o Jack vai montar a prévia e avisar aqui quando estiver pronta.';
+        showToast('Pedido de prévia enviado ao Jack.');
+      } catch (err) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Pedir prévia ao Jack'; }
+        showToast('Não consegui enviar o pedido. A tabela jack_pedidos já foi criada no Supabase?', true);
+      }
+    }
+
+    async function atualizarBotaoPreviaVF(lead) {
+      const btn = document.getElementById('btn-pedir-previa-vf');
+      const link = document.getElementById('btn-ver-previa-vf');
+      const status = document.getElementById('previa-status-vf');
+      if (!btn || !lead) return;
+      btn.disabled = false; btn.textContent = 'Pedir prévia ao Jack';
+      link.classList.add('hidden'); link.removeAttribute('href');
+      status.textContent = '';
+      try {
+        const { data, error } = await sb.from('jack_pedidos')
+          .select('id,status,resultado_link,criado_em')
+          .eq('lead_id', lead.id).eq('tipo', 'previa')
+          .order('criado_em', { ascending: false }).limit(1);
+        if (error || !data || !data.length) return;
+        const p = data[0];
+        if (p.status === 'pronto' && p.resultado_link) {
+          btn.disabled = true; btn.textContent = 'Prévia pronta ✓';
+          link.href = p.resultado_link; link.classList.remove('hidden');
+          status.textContent = 'O Jack montou a prévia — revise antes de mostrar.';
+        } else {
+          btn.disabled = true;
+          btn.textContent = p.status === 'fazendo' ? 'Jack montando a prévia...' : 'Pedido enviado ao Jack ✓';
+          status.textContent = 'Pedido enviado — o Jack vai montar a prévia e avisar aqui quando estiver pronta.';
+        }
+      } catch (_) { /* tabela ainda não criada: mantém o botão padrão */ }
     }
 
     function addPhoneRow(label = 'Secundário', number = '') {
