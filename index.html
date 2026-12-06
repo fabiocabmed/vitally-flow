@@ -172,6 +172,23 @@
 
       <div class="p-6 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div class="lg:col-span-7 space-y-4">
+          <!-- Caixa de duplicado (06/12/2026): o telefone deste lead se
+               cadastrou na página do CNZ. Nada foi mesclado — o Fábio
+               escolhe aqui ou no painel. -->
+          <div id="dup-box" class="hidden bg-amber-950/60 border border-amber-500/40 rounded-xl p-4 space-y-3">
+            <p class="text-xs font-bold text-amber-300">⚠ DUPLICADO — este telefone se cadastrou na página do ClienteNoZap</p>
+            <p id="dup-text" class="text-xs text-amber-100/90"></p>
+            <div>
+              <label class="block text-[11px] text-amber-200/70 mb-1">Em qual fase fica o resultado</label>
+              <select id="dup-stage-select" class="w-full bg-slate-950 border border-amber-500/40 rounded-xl px-3 py-2 text-xs text-white"></select>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="resolverDuplicadoVF('novo')" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs">Excluir o cadastro novo</button>
+              <button type="button" onclick="resolverDuplicadoVF('antigo')" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs">Excluir o lead antigo</button>
+              <button type="button" onclick="resolverDuplicadoVF('mesclar')" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">Mesclar os dois</button>
+            </div>
+            <p class="text-[11px] text-amber-200/60">Excluir o cadastro novo só limpa este aviso — o cadastro continua no painel do CNZ e precisa ser excluído lá. Excluir o lead antigo ou mesclar já resolve dos dois lados.</p>
+          </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-[11px] text-slate-400 mb-1">Nome da Empresa / Profissional *</label>
@@ -670,6 +687,7 @@
             ${lead.neighborhood || lead.city ? `<span class="px-2 py-0.5 rounded-md bg-slate-800/70 text-slate-400">📍 ${[lead.neighborhood, lead.city].filter(Boolean).join(' • ')}</span>` : ''}
             ${lead.status === 'won' ? `<span class="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 font-bold">GANHO R$ ${lead.deal_value || 0}</span>` : ''}
             ${lead.status === 'scheduled_return' && lead.return_date ? `<span class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 font-bold">⏳ Volta em ${String(lead.return_date).slice(8, 10)}/${String(lead.return_date).slice(5, 7)}</span>` : ''}
+            ${lead.duplicado_cadastro ? `<span class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 font-bold">⚠ Duplicado</span>` : ''}
           </div>
 
           ${lead.deal_value && funnels.find(f=>f.id===lead.funnel_id)?.type === 'post_sales' ? `
@@ -956,7 +974,78 @@
       makers.forEach(m => addMakerRow(m.name, m.role));
 
       openModal('lead-modal');
+      mostrarCaixaDuplicadoVF(lead);
       await loadCommentsAndActivities(leadId);
+    }
+
+    /* =================================================================
+       RESOLVER DUPLICADO (06/12/2026) — regra do Fábio: quando o
+       cadastro da página encontra um lead já existente pelo telefone,
+       NADA é apagado, mesclado ou movido sozinho. O Fábio escolhe:
+       excluir o cadastro novo, excluir o lead antigo, ou mesclar os
+       dois — e em qual fase o resultado fica.
+       ================================================================= */
+    function mostrarCaixaDuplicadoVF(lead) {
+      const box = document.getElementById('dup-box');
+      if (!box) return;
+      let dup = null;
+      try { dup = lead.duplicado_cadastro ? JSON.parse(lead.duplicado_cadastro) : null; } catch (_) { dup = null; }
+      if (!dup) { box.classList.add('hidden'); return; }
+      document.getElementById('dup-text').textContent =
+        `"${dup.nome || ''}" se cadastrou na página (${dup.servico || ''}, ${dup.local || ''}) e já existe este lead. Nada foi mesclado — escolha o que fazer.`;
+      const sel = document.getElementById('dup-stage-select');
+      const prospecting = funnels.find(f => f.type === 'prospecting');
+      const opts = (stages || []).filter(s => prospecting && s.funnel_id === prospecting.id && ['validação', 'demonstrou interesse'].includes(String(s.name || '').trim().toLowerCase()));
+      sel.innerHTML = opts.map(s => `<option value="${s.id}" ${String(s.name || '').trim().toLowerCase() === 'demonstrou interesse' ? 'selected' : ''}>${s.name}</option>`).join('')
+        || `<option value="">Demonstrou Interesse</option>`;
+      box.classList.remove('hidden');
+    }
+
+    async function resolverDuplicadoVF(acao) {
+      const lead = leads.find(l => l.id === currentLeadId);
+      if (!lead || !lead.duplicado_cadastro) return;
+      let dup = null;
+      try { dup = JSON.parse(lead.duplicado_cadastro); } catch (_) { dup = {}; }
+      const stageId = document.getElementById('dup-stage-select').value || null;
+      const stageNome = (stages || []).find(s => s.id === stageId)?.name || '';
+      const nota = async (texto) => {
+        try { await sb.from('vf_comments').insert({ lead_id: lead.id, workspace_id: workspaceId, content: texto, created_by: currentUser?.id || null }); } catch (_) {}
+      };
+      if (acao === 'novo') {
+        await sb.from('vf_leads').update({ duplicado_cadastro: null, updated_at: new Date().toISOString() }).eq('id', lead.id);
+        await nota(`Decisão de duplicado: o cadastro novo "${dup.nome || ''}" foi descartado aqui — lembrar de excluir o pedido no painel do CNZ. Fica só este lead.`);
+        showToast('Aviso limpo. Exclua o pedido no painel do CNZ para resolver de vez.');
+      } else if (acao === 'antigo') {
+        await sb.from('vf_leads').delete().eq('id', lead.id);
+        const neighborhood = ''; const city = dup.local || '';
+        await sb.from('vf_leads').insert({
+          workspace_id: workspaceId, funnel_id: lead.funnel_id, stage_id: stageId,
+          business_name: dup.nome || '', segment: dup.servico || '', city, neighborhood,
+          address: String(dup.local || ''), maps_url: '', instagram: '', website: '',
+          primary_phone: dup.whatsapp || null,
+          phones: dup.whatsapp ? [{ label: 'WhatsApp', number: dup.whatsapp }] : [],
+          origin: 'cnz_cadastro', status: 'active', created_by: currentUser?.id || null
+        });
+        showToast(`Lead antigo excluído. O cadastro novo virou lead em ${stageNome || 'Demonstrou Interesse'}.`);
+      } else if (acao === 'mesclar') {
+        const neighborhood = ''; const city = dup.local || '';
+        const patch = {
+          business_name: dup.nome || lead.business_name,
+          segment: dup.servico || lead.segment,
+          city: city || lead.city,
+          neighborhood: neighborhood || lead.neighborhood,
+          address: String(dup.local || lead.address || ''),
+          duplicado_cadastro: null,
+          updated_at: new Date().toISOString()
+        };
+        if (stageId) patch.stage_id = stageId;
+        await sb.from('vf_leads').update(patch).eq('id', lead.id);
+        await nota(`Duplicado mesclado com o cadastro da página: "${dup.nome || ''}" (${dup.servico || ''}, ${dup.local || ''}). Resultado ficou em ${stageNome || 'Demonstrou Interesse'}.`);
+        showToast('Duplicado mesclado — o lead ficou com os dados do cadastro.');
+      }
+      closeModal('lead-modal');
+      await loadAllData();
+      renderKanban();
     }
 
     function addPhoneRow(label = 'Secundário', number = '') {
